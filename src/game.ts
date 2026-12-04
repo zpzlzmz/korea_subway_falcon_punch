@@ -3,7 +3,7 @@ import { RES, baseCam } from './res';
 import { C, stationAt, bossIndex, diffAt, LOOP_LEN } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
 import { FAMS, emptyLevels, type Fam, type Levels } from './augment';
-import { lvl, save, persist, STAT, addRecord } from './meta';
+import { lvl, save, persist, STAT, addRecord, hk, curChar } from './meta';
 import { sfx, unlockAudio, vibrate } from './sfx';
 
 const P_SCALE = 0.35; // 스프라이트(512px) → 월드
@@ -40,9 +40,9 @@ export class Game extends Phaser.Scene {
   // 증강
   lv: Levels = emptyLevels();
   reflexT = 0;
-  get shockMul() { return [1, 1.25, 1.5, 1.9][this.lv.wave]; }
+  get shockMul() { return [1, 1.25, 1.5, 1.9][this.lv.wave] * (1 + (curChar().perk.shock ?? 0)); }
   get chargeSpeed() { return this.lv.wave >= 2 ? 1.5 : 1; }
-  get specialMul() { return [1, 1.5, 2, 2][this.lv.whirl]; }
+  get specialMul() { return [1, 1.5, 2, 2][this.lv.whirl] * (1 + (curChar().perk.special ?? 0)); }
   get whirlSecs() { return C.whirlSeconds + [0, 0, 0.6, 1.2][this.lv.whirl]; }
   get squeezeMul() { return [1, 0.75, 0.6, 0.55][this.lv.guard] * STAT.grit(lvl('grit')); }
   // 이번 판 골드 (끝나면 저장)
@@ -119,7 +119,7 @@ export class Game extends Phaser.Scene {
     });
 
     this.chargeRing = this.add.ellipse(W / 2, FLOOR + 4, 200, 60).setStrokeStyle(6, 0xffd23a).setDepth(FLOOR - 1).setVisible(false);
-    this.hero = this.add.image(W / 2, FLOOR + 6, 'h_idle').setScale(H_SCALE).setDepth(FLOOR + 5);
+    this.hero = this.add.image(W / 2, FLOOR + 6, hk('idle')).setScale(H_SCALE).setDepth(FLOOR + 5);
     this.tornBack = this.add.graphics().setDepth(FLOOR - 75);
     this.bars = this.add.graphics().setDepth(2090);
     this.shadows = this.add.graphics().setDepth(FLOOR - 90);
@@ -262,7 +262,7 @@ export class Game extends Phaser.Scene {
 
   setHero(pose: string, hold = 0) {
     this.heroPose = pose; this.heroPoseT = hold;
-    this.hero.setTexture('h_' + pose);
+    this.hero.setTexture(hk(pose));
   }
 
   // ── 타격 ──
@@ -347,7 +347,7 @@ export class Game extends Phaser.Scene {
       const n = Math.min(5, 1 + Math.floor(dist / 60));
       for (let i = 1; i <= n; i++) {
         const gx = lerp(from, x, i / (n + 1)), gy = lerp(fromY, y, i / (n + 1));
-        const gh = this.add.image(gx, gy + 6, 'h_punch').setOrigin(this.hero.originX, this.hero.originY)
+        const gh = this.add.image(gx, gy + 6, hk('punch')).setOrigin(this.hero.originX, this.hero.originY)
           .setScale(H_SCALE * persp(gy)).setFlipX(dir < 0).setDepth(gy + 1).setTintFill(0xfff1c2).setAlpha(0.15 + 0.35 * (i / n));
         this.tweens.add({ targets: gh, alpha: 0, duration: 160 + i * 20, onComplete: () => gh.destroy() });
       }
@@ -368,7 +368,7 @@ export class Game extends Phaser.Scene {
     this.hero.setFlipX(dir < 0);
     this.setHero('punch', 0.14);
     this.heroLunge = 26;
-    const crit = Math.random() < STAT.crit(lvl('crit'));
+    const crit = Math.random() < STAT.crit(lvl('crit')) + (curChar().perk.crit ?? 0);
     const g = this.award(1, crit ? 2 : 1);
     if (crit) this.addGold(1);
     if (p.chief >= 0) this.bossHit(p, dir, (this.lv.fist >= 2 ? 2 : 1) * (crit ? 2 : 1));
@@ -612,7 +612,7 @@ export class Game extends Phaser.Scene {
     const cx = W / 2;
     // 주인공: 정면→옆→뒤→옆, 초당 5바퀴. 살짝 떠서 돈다.
     const f = Math.floor((this.time_ * 20) % 4);
-    this.hero.setTexture(f === 2 ? 'h_spinB' : 'h_spinF');
+    this.hero.setTexture(hk(f === 2 ? 'spinB' : 'spinF'));
     const sx = f === 1 || f === 3 ? 0.55 : 1;
     this.hero.setScale(H_SCALE * sx, H_SCALE).setFlipX(f === 3);
     this.hero.y = FLOOR + 6 - 26 * this.whirlPower - Math.sin(this.time_ * 9) * 6;
@@ -770,7 +770,7 @@ export class Game extends Phaser.Scene {
   chiefAlive() { return this.pax.some((p) => p.chief >= 0 && (p.state === 'walk' || p.state === 'orbit')); }
 
   bossHit(p: Pax, dir: number, dmg: number, sound = true) {
-    p.hp -= dmg * STAT.powerDmg(lvl('power'));
+    p.hp -= dmg * STAT.powerDmg(lvl('power')) * (1 + (curChar().perk.boss ?? 0));
     if (p.hp <= 0) return this.bossKO(p, dir);
     p.stun = 0.22;
     p.x = Phaser.Math.Clamp(p.x + dir * 46, 40, W - 40);
@@ -1095,7 +1095,7 @@ export class Game extends Phaser.Scene {
     this.pressing = false; this.energy.stop();
     if (reason === 'squeezed') {
       this.cameras.main.shake(500, 0.015);
-      this.hero.setTexture('h_charge').setTint(0xff8888);
+      this.hero.setTexture(hk('charge')).setTint(0xff8888);
     }
     if (reason === 'arrived') this.addGold(100);
     save.gold += this.gold; persist();

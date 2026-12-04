@@ -21,14 +21,14 @@ export const UP_KEYS = Object.keys(UPS) as UpKey[];
 export const cost = (k: UpKey, l: number) => Math.round(UPS[k].base * Math.pow(1.5, l));
 
 export type Rec = { score: number; passed: number; t: number };
-type Save = { gold: number; up: Record<UpKey, number>; records: Rec[] };
+type Save = { gold: number; up: Record<UpKey, number>; records: Rec[]; chars: string[]; sel: string };
 const KEY = 'subway-punch-save-v1';
-const blank = (): Save => ({ gold: 0, up: { power: 0, crit: 0, splash: 0, greed: 0, grit: 0 }, records: [] });
+const blank = (): Save => ({ gold: 0, up: { power: 0, crit: 0, splash: 0, greed: 0, grit: 0 }, records: [], chars: ['h'], sel: 'h' });
 
 function load(): Save {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && typeof s.gold === 'number') return { gold: s.gold, up: { ...blank().up, ...s.up }, records: Array.isArray(s.records) ? s.records : [] };
+    if (s && typeof s.gold === 'number') return { gold: s.gold, up: { ...blank().up, ...s.up }, records: Array.isArray(s.records) ? s.records : [], chars: Array.isArray(s.chars) ? s.chars : ['h'], sel: typeof s.sel === 'string' ? s.sel : 'h' };
   } catch { /* 저장소를 못 쓰는 환경: 이번 세션만 유지 */ }
   return blank();
 }
@@ -57,3 +57,21 @@ export function addRecord(score: number, passed: number) {
   return { newBest: score > prevBest, rank: save.records.findIndex((r) => r.score === score) + 1 };
 }
 export const bestPassed = () => save.records.reduce((m, r) => Math.max(m, r.passed), 0);
+
+// 캐릭터: 골드로 해금. 특기는 작게 (업그레이드보다 약하게)
+export type Perk = { crit?: number; special?: number; boss?: number; shock?: number };
+export const CHARS: { id: string; name: string; cost: number; perkText: string; perk: Perk }[] = [
+  { id: 'h', name: '신입 사원', cost: 0, perkText: '특기 없음 · 균형형', perk: {} },
+  { id: 'c1', name: '칼퇴 김대리', cost: 1200, perkText: '크리티컬 확률 +8%', perk: { crit: 0.08 } },
+  { id: 'c2', name: '야근 개발자', cost: 2000, perkText: '필살 게이지 +35%', perk: { special: 0.35 } },
+  { id: 'c3', name: '근육 과장', cost: 3000, perkText: '보스 피해 +25%, 충격파 +15%', perk: { boss: 0.25, shock: 0.15 } },
+];
+export const curChar = () => CHARS.find((c) => c.id === save.sel) ?? CHARS[0];
+export const hk = (pose: string) => `${curChar().id}_${pose}`;
+export function buyChar(id: string) {
+  const c = CHARS.find((x) => x.id === id);
+  if (!c || save.chars.includes(id) || save.gold < c.cost) return false;
+  save.gold -= c.cost; save.chars.push(id); save.sel = id; persist();
+  return true;
+}
+export function selectChar(id: string) { if (save.chars.includes(id)) { save.sel = id; persist(); } }

@@ -3,7 +3,7 @@ import { RES, baseCam } from './res';
 import { W, H, addBg } from './bg';
 import { DISPLAY } from './game';
 import { unlockAudio, sfx } from './sfx';
-import { UPS, UP_KEYS, cost, buy, save, bestPassed, type UpKey } from './meta';
+import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, CHARS, buyChar, selectChar, type UpKey } from './meta';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 
@@ -26,7 +26,7 @@ export class Title extends Phaser.Scene {
     addBg(this);
     this.add.rectangle(W / 2, H / 2, W, H, 0x101425, 0.55);
     // 포스터 구도: 주인공 크게, 날아가는 승객
-    const hero = this.add.image(W / 2 + 40, H - 420, 'h_punch').setScale(0.72);
+    const hero = this.add.image(W / 2 + 40, H - 420, hk('punch')).setScale(0.72);
     this.tweens.add({ targets: hero, y: H - 430, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.inOut' });
     const flyers = [[150, 640, 3, -30], [600, 560, 0, 40], [120, 900, 2, -70], [620, 860, 4, 60]] as const;
     flyers.forEach(([x, y0, look, a], i) => {
@@ -47,7 +47,10 @@ export class Title extends Phaser.Scene {
     if (save.records.length) this.add.text(W / 2, 506, `최고 기록  ${save.records[0].score}점 · ${bestPassed()}역`, { fontFamily: DISPLAY, fontSize: '30px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5);
     this.add.text(W / 2, 440, '2호선 순환, 몇 역까지 버틸 수 있을까', { fontFamily: BODY, fontSize: '28px', fontStyle: '900', color: '#ffffff', backgroundColor: '#101425d9', padding: { x: 22, y: 10 } }).setOrigin(0.5);
     button(this, W / 2, H - 210, '탭해서 탑승', () => this.scene.start('game'));
-    button(this, W / 2, H - 82, `업그레이드  G ${save.gold}`, () => this.scene.start('shop'), 440, 0x2f6fd6, false).setScale(0.7);
+    button(this, W / 2 - 160, H - 82, '캐릭터', () => this.scene.start('chars'), 280, 0x7a4fd6, false).setScale(0.75);
+    button(this, W / 2 + 160, H - 82, '업그레이드', () => this.scene.start('shop'), 280, 0x2f6fd6, false).setScale(0.75);
+    const gt = this.add.text(W - 24, 24, `G ${save.gold}`, { fontFamily: DISPLAY, fontSize: '36px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(1, 0);
+    gt.setDepth(10);
   }
 }
 
@@ -106,7 +109,7 @@ export class Result extends Phaser.Scene {
       const val = this.add.text(x + 22, y + 52, v, { fontFamily: DISPLAY, fontSize: '56px', color: '#1d1a24' });
       [lab, val].forEach((t) => { t.setAlpha(0); this.tweens.add({ targets: t, alpha: 1, delay: 300 + i * 120, duration: 200 }); });
     });
-    const hero = this.add.image(W / 2, H - 250, win ? 'h_finish' : 'h_charge').setScale(0.34);
+    const hero = this.add.image(W / 2, H - 250, hk(win ? 'finish' : 'charge')).setScale(0.34);
     if (!win) hero.setTint(0xffb0b0);
     this.tweens.add({ targets: hero, y: H - 258, yoyo: true, repeat: -1, duration: 500, ease: 'Sine.inOut' });
     // 골드: 죽어도 남는다
@@ -178,6 +181,54 @@ export class Shop extends Phaser.Scene {
       });
       c.setAlpha(0).setX(W / 2 + 60);
       this.tweens.add({ targets: c, alpha: 1, x: W / 2, delay: 60 * i, duration: 240, ease: 'Cubic.out' });
+    });
+    refresh();
+    button(this, W / 2, H - 150, '출발하기', () => this.scene.start('game'));
+    const back = this.add.text(W / 2, H - 50, '타이틀로', { fontFamily: BODY, fontSize: '26px', fontStyle: '700', color: '#aab2bf' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    back.on('pointerup', () => this.scene.start('title'));
+  }
+}
+
+// 캐릭터 고르기 / 해금
+export class Chars extends Phaser.Scene {
+  constructor() { super('chars'); }
+  create() {
+    baseCam(this);
+    addBg(this);
+    this.add.rectangle(W / 2, H / 2, W, H, 0x0d1020, 0.88);
+    const top = Math.max(90, (H - 1280) / 2 + 90);
+    this.add.text(W / 2, top, '캐릭터', { fontFamily: DISPLAY, fontSize: '68px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5);
+    const goldT = this.add.text(W / 2, top + 76, '', { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5);
+    const cards: (() => void)[] = [];
+    const refresh = () => { goldT.setText(`보유 골드  G ${save.gold}`); cards.forEach((f) => f()); };
+    CHARS.forEach((ch, i) => {
+      const cx = W / 2 + (i % 2 ? 160 : -160), cy = top + 140 + 230 + Math.floor(i / 2) * 470;
+      const c = this.add.container(cx, cy);
+      const g = this.add.graphics();
+      c.add(g);
+      const img = this.add.image(0, 70, `${ch.id}_idle`).setOrigin(0.5, 1).setScale(0.46);
+      const name = this.add.text(0, 78, ch.name, { fontFamily: DISPLAY, fontSize: '34px', color: '#ffffff' }).setOrigin(0.5, 0);
+      const perk = this.add.text(0, 120, ch.perkText, { fontFamily: BODY, fontSize: '20px', fontStyle: '700', color: '#cfd5df', align: 'center', wordWrap: { width: 280 } }).setOrigin(0.5, 0);
+      const bb = this.add.rectangle(0, 185, 220, 60, 0xf5c542).setStrokeStyle(4, 0x1d1a24);
+      const bt = this.add.text(0, 185, '', { fontFamily: DISPLAY, fontSize: '28px', color: '#1d1a24' }).setOrigin(0.5);
+      c.add([img, name, perk, bb, bt]);
+      c.setSize(300, 450).setInteractive({ useHandCursor: true });
+      cards.push(() => {
+        const own = save.chars.includes(ch.id), sel = save.sel === ch.id;
+        g.clear();
+        g.fillStyle(sel ? 0x24304a : 0x1c2030, 1).fillRoundedRect(-150, -225, 300, 450, 24);
+        g.lineStyle(sel ? 8 : 4, sel ? 0xffd23a : own ? 0x4a5168 : 0x3a3f50, 1).strokeRoundedRect(-150, -225, 300, 450, 24);
+        img.clearTint(); if (!own) img.setTint(0x30344a);
+        bt.setText(sel ? '출근 중' : own ? '선택' : `G ${ch.cost}`);
+        bb.setFillStyle(sel ? 0xffd23a : own ? 0x2fb24a : save.gold >= ch.cost ? 0xf5c542 : 0x5a5f6e);
+      });
+      c.on('pointerup', () => {
+        if (save.chars.includes(ch.id)) { selectChar(ch.id); sfx.punch(0.8); }
+        else if (buyChar(ch.id)) { sfx.boom(); this.cameras.main.flash(150, 255, 240, 200); }
+        else { sfx.bonk(); this.tweens.add({ targets: c, x: cx + 10, yoyo: true, repeat: 2, duration: 40, onComplete: () => c.setX(cx) }); }
+        c.setScale(1.04); this.tweens.add({ targets: c, scale: 1, duration: 160 });
+        refresh();
+      });
     });
     refresh();
     button(this, W / 2, H - 150, '출발하기', () => this.scene.start('game'));

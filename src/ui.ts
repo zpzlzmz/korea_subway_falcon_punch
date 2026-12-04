@@ -4,6 +4,7 @@ import { stationAt } from './config';
 import { W, H, FLOOR } from './bg';
 import { DISPLAY, Game } from './game';
 import { FAMS, type Fam, type Levels } from './augment';
+import { hk } from './meta';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 
@@ -60,7 +61,7 @@ export class UI extends Phaser.Scene {
       this.dots.push(this.add.circle(x, y, 8, 0xffffff));
       this.names.push(this.add.text(x, y + 18, '', { fontFamily: BODY, fontSize: '17px', fontStyle: '700', color: '#aab2bf' }).setOrigin(0.5, 0));
     }
-    this.lapT = this.add.text(W - 32, 104, '', { fontFamily: DISPLAY, fontSize: '22px', color: '#2fb24a' }).setOrigin(1, 1);
+    this.lapT = this.add.text(W / 2, 104, '', { fontFamily: DISPLAY, fontSize: '22px', color: '#2fb24a' }).setOrigin(0.5, 1);
     // 게이지: 둥근 캡슐 + 아이콘 라벨
     const gauge = (yy: number, label: string, color: number, hi: number) => {
       this.add.text(32, yy, label, { fontFamily: DISPLAY, fontSize: '22px', color: '#e6e9f0' }).setOrigin(0, 0.5);
@@ -209,7 +210,7 @@ export class UI extends Phaser.Scene {
     const band = this.add.rectangle(0, 0, W * 1.8, 200, 0x101425);
     const edge1 = this.add.rectangle(0, -100, W * 1.8, 10, 0x9fe8ff);
     const edge2 = this.add.rectangle(0, 100, W * 1.8, 10, 0x9fe8ff);
-    const hero = this.add.image(-210, 30, 'h_charge').setScale(0.45).setTintFill(0x9fe8ff).setAlpha(0.35);
+    const hero = this.add.image(-210, 30, hk('charge')).setScale(0.45).setTintFill(0x9fe8ff).setAlpha(0.35);
     const t = this.add.text(60, 0, '회오리 펀치', { fontFamily: DISPLAY, fontSize: '92px', color: '#ffffff', stroke: '#2a7fd6', strokeThickness: 10 }).setOrigin(0.5);
     c.add([band, edge1, edge2, hero, t]);
     c.x = W * 1.6;
