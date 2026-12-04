@@ -21,6 +21,8 @@ export class UI extends Phaser.Scene {
   danger!: Phaser.GameObjects.Rectangle;
 
   augRow!: Phaser.GameObjects.Container;
+  goldT!: Phaser.GameObjects.Text;
+  goldN = 0;
 
   constructor() { super('ui'); }
 
@@ -40,7 +42,7 @@ export class UI extends Phaser.Scene {
 
   create() {
     baseCam(this);
-    this.dots = []; this.names = []; this.comboN = 0; this.shownScore = 0; this.targetScore = 0;
+    this.dots = []; this.names = []; this.comboN = 0; this.goldN = 0; this.shownScore = 0; this.targetScore = 0;
     // HUD 띠: 카메라가 줌/이동해도 게임 화면이 비치지 않게
     this.add.rectangle(0, 0, W, 244, 0x161922).setOrigin(0);
     this.add.rectangle(0, 240, W, 4, 0x2fb24a).setOrigin(0);
@@ -88,13 +90,18 @@ export class UI extends Phaser.Scene {
     on('bigtext', this.bigText);
     on('aug', this.drawAugs);
     this.augRow = this.add.container(0, 0);
+    // 이번 판 골드
+    this.add.circle(52, 284, 22, 0xf5c542).setStrokeStyle(4, 0x1d1a24);
+    this.add.text(52, 285, 'G', { fontFamily: DISPLAY, fontSize: '26px', color: '#8a5a00' }).setOrigin(0.5);
+    this.goldT = this.add.text(84, 284, '0', { fontFamily: DISPLAY, fontSize: '36px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0, 0.5);
     on('cutin', this.cutin);
     on('chief', this.chiefBanner);
     on('finish', this.onFinish);
   }
 
-  onHud(h: { score: number; combo: number; squeeze: number; special: number; station: number; riding: boolean; whirl: boolean }) {
+  onHud(h: { score: number; gold: number; combo: number; squeeze: number; special: number; station: number; riding: boolean; whirl: boolean }) {
     this.targetScore = h.score;
+    if (h.gold !== this.goldN) { this.goldN = h.gold; this.goldT.setText(String(h.gold)).setScale(1.25); this.tweens.add({ targets: this.goldT, scale: 1, duration: 120 }); }
     if (h.combo !== this.comboN) {
       this.comboN = h.combo;
       this.combo.setText(h.combo > 1 ? `${h.combo} 콤보` : '');

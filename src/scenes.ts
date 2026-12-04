@@ -3,18 +3,19 @@ import { RES, baseCam } from './res';
 import { W, H, addBg } from './bg';
 import { DISPLAY } from './game';
 import { unlockAudio, sfx } from './sfx';
+import { UPS, UP_KEYS, cost, buy, save, type UpKey } from './meta';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 
-function button(scene: Phaser.Scene, x: number, y: number, label: string, onTap: () => void) {
+function button(scene: Phaser.Scene, x: number, y: number, label: string, onTap: () => void, w = 440, color = 0xff6b2c, bob = true) {
   const c = scene.add.container(x, y);
-  const shadow = scene.add.rectangle(8, 10, 440, 120, 0x1d1a24);
-  const b = scene.add.rectangle(0, 0, 440, 120, 0xff6b2c).setStrokeStyle(6, 0x1d1a24).setInteractive({ useHandCursor: true });
+  const shadow = scene.add.rectangle(8, 10, w, 120, 0x1d1a24);
+  const b = scene.add.rectangle(0, 0, w, 120, color).setStrokeStyle(6, 0x1d1a24).setInteractive({ useHandCursor: true });
   const t = scene.add.text(0, 0, label, { fontFamily: DISPLAY, fontSize: '54px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 8 }).setOrigin(0.5);
   c.add([shadow, b, t]);
   b.on('pointerdown', () => { c.setScale(0.94); });
   b.on('pointerup', () => { c.setScale(1); unlockAudio(); sfx.punch(0.8); onTap(); });
-  scene.tweens.add({ targets: c, y: y - 8, yoyo: true, repeat: -1, duration: 700, ease: 'Sine.inOut' });
+  if (bob) scene.tweens.add({ targets: c, y: y - 8, yoyo: true, repeat: -1, duration: 700, ease: 'Sine.inOut' });
   return c;
 }
 
@@ -25,8 +26,8 @@ export class Title extends Phaser.Scene {
     addBg(this);
     this.add.rectangle(W / 2, H / 2, W, H, 0x101425, 0.55);
     // 포스터 구도: 주인공 크게, 날아가는 승객
-    const hero = this.add.image(W / 2 + 40, H - 380, 'h_punch').setScale(0.75);
-    this.tweens.add({ targets: hero, y: H - 390, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.inOut' });
+    const hero = this.add.image(W / 2 + 40, H - 420, 'h_punch').setScale(0.72);
+    this.tweens.add({ targets: hero, y: H - 430, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.inOut' });
     const flyers = [[150, 640, 3, -30], [600, 560, 0, 40], [120, 900, 2, -70], [620, 860, 4, 60]] as const;
     flyers.forEach(([x, y0, look, a], i) => {
       const y = y0 + (H - 1280) * 0.6;
@@ -44,14 +45,14 @@ export class Title extends Phaser.Scene {
     const t2 = this.add.text(W / 2 + 10, 338, '내릴 수 있을까', { fontFamily: DISPLAY, fontSize: '96px', color: '#ff6b2c', stroke: '#1d1a24', strokeThickness: 16 }).setOrigin(0.5).setAngle(-4);
     [tag, t1, t2].forEach((o, i) => { o.setScale(0); this.tweens.add({ targets: o, scale: 1, delay: 120 + i * 140, duration: 260, ease: 'Back.out' }); });
     this.add.text(W / 2, 440, '신림 → 강남, 밀려오는 승객을 날려라', { fontFamily: BODY, fontSize: '28px', fontStyle: '900', color: '#ffffff', backgroundColor: '#101425d9', padding: { x: 22, y: 10 } }).setOrigin(0.5);
-    button(this, W / 2, H - 180, '탭해서 탑승', () => this.scene.start('game'));
-    this.add.text(W / 2, H - 70, '사당 · 강남은 문 열리자마자 몰려옵니다', { fontFamily: BODY, fontSize: '22px', color: '#cfd5df' }).setOrigin(0.5);
+    button(this, W / 2, H - 210, '탭해서 탑승', () => this.scene.start('game'));
+    button(this, W / 2, H - 82, `업그레이드  G ${save.gold}`, () => this.scene.start('shop'), 440, 0x2f6fd6, false).setScale(0.7);
   }
 }
 
 export class Result extends Phaser.Scene {
   constructor() { super('result'); }
-  create(d: { score: number; reason: 'arrived' | 'squeezed'; station: string; stats: { hits: number; misses: number; maxCombo: number; bestMulti: number } }) {
+  create(d: { score: number; reason: 'arrived' | 'squeezed'; station: string; stats: { hits: number; misses: number; maxCombo: number; bestMulti: number }; gold?: number }) {
     baseCam(this);
     addBg(this);
     this.add.rectangle(W / 2, H / 2, W, H, 0x0d1020, 0.86);
@@ -100,9 +101,78 @@ export class Result extends Phaser.Scene {
       const val = this.add.text(x + 22, y + 52, v, { fontFamily: DISPLAY, fontSize: '56px', color: '#1d1a24' });
       [lab, val].forEach((t) => { t.setAlpha(0); this.tweens.add({ targets: t, alpha: 1, delay: 300 + i * 120, duration: 200 }); });
     });
-    const hero = this.add.image(W / 2, H - 196, win ? 'h_finish' : 'h_charge').setScale(0.34);
+    const hero = this.add.image(W / 2, H - 250, win ? 'h_finish' : 'h_charge').setScale(0.34);
     if (!win) hero.setTint(0xffb0b0);
-    this.tweens.add({ targets: hero, y: H - 204, yoyo: true, repeat: -1, duration: 500, ease: 'Sine.inOut' });
-    button(this, W / 2, H - 130, '다시 출근하기', () => this.scene.start('game'));
+    this.tweens.add({ targets: hero, y: H - 258, yoyo: true, repeat: -1, duration: 500, ease: 'Sine.inOut' });
+    // 골드: 죽어도 남는다
+    const gl = this.add.text(W / 2, cy + ch + 46, `+${d.gold ?? 0} 골드  ·  보유 ${save.gold}`, { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 8 }).setOrigin(0.5).setAlpha(0);
+    this.tweens.add({ targets: gl, alpha: 1, delay: 800, duration: 200 });
+    button(this, W / 2 - 175, H - 130, '업그레이드', () => this.scene.start('shop'), 290, 0x2f6fd6, false);
+    button(this, W / 2 + 165, H - 130, '다시 출근', () => this.scene.start('game'), 330);
+  }
+}
+
+// 상점: 판이 끝나도 남는 골드로 능력치를 올리고 다시 탄다
+export class Shop extends Phaser.Scene {
+  constructor() { super('shop'); }
+  create() {
+    baseCam(this);
+    addBg(this);
+    this.add.rectangle(W / 2, H / 2, W, H, 0x0d1020, 0.88);
+    const top = Math.max(90, (H - 1280) / 2 + 90);
+    this.add.text(W / 2, top, '출근 전 준비', { fontFamily: DISPLAY, fontSize: '68px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5);
+    const goldT = this.add.text(W / 2, top + 76, '', { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5);
+    const rows: (() => void)[] = [];
+    const refresh = () => { goldT.setText(`보유 골드  G ${save.gold}`); rows.forEach((r) => r()); };
+    UP_KEYS.forEach((k: UpKey, i) => {
+      const U = UPS[k];
+      const y = top + 200 + i * 168;
+      const c = this.add.container(W / 2, y);
+      const g = this.add.graphics();
+      g.fillStyle(0x000000, 0.35).fillRoundedRect(-320 + 6, -72 + 8, 640, 144, 22);
+      g.fillStyle(0x1c2030, 1).fillRoundedRect(-320, -72, 640, 144, 22);
+      g.lineStyle(4, U.color, 1).strokeRoundedRect(-320, -72, 640, 144, 22);
+      c.add(g);
+      c.add(this.add.circle(-250, 0, 50, 0x0b0d1a).setStrokeStyle(3, U.color));
+      const ic = this.add.image(-250, 0, 'fx_' + U.icon).setTint(U.color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.42);
+      c.add(ic);
+      this.tweens.add({ targets: ic, angle: 360, duration: 7000, repeat: -1 });
+      const name = this.add.text(-180, -50, U.name, { fontFamily: DISPLAY, fontSize: '38px', color: '#ffffff' });
+      const lv = this.add.text(-180 + name.width + 14, -42, '', { fontFamily: DISPLAY, fontSize: '26px', color: '#' + U.color.toString(16).padStart(6, '0') });
+      const desc = this.add.text(-180, 4, '', { fontFamily: BODY, fontSize: '22px', fontStyle: '700', color: '#cfd5df', wordWrap: { width: 300, useAdvancedWrap: true } });
+      const bb = this.add.rectangle(230, 0, 150, 96, 0xf5c542).setStrokeStyle(4, 0x1d1a24).setInteractive({ useHandCursor: true });
+      const bt = this.add.text(230, 0, '', { fontFamily: DISPLAY, fontSize: '32px', color: '#1d1a24', align: 'center' }).setOrigin(0.5);
+      c.add([name, lv, desc, bb, bt]);
+      rows.push(() => {
+        const l = save.up[k], max = l >= U.max, price = cost(k, l), ok = !max && save.gold >= price;
+        lv.setText(`Lv ${l}/${U.max}`);
+        desc.setText((max ? '' : '다음: ') + U.desc(max ? l : l + 1));
+        bt.setText(max ? 'MAX' : `G ${price}`);
+        bb.setFillStyle(max ? 0x3a3f50 : ok ? 0xf5c542 : 0x5a5f6e);
+        bt.setColor(max || !ok ? '#aab2bf' : '#1d1a24');
+      });
+      bb.on('pointerdown', () => bb.setScale(0.94));
+      bb.on('pointerout', () => bb.setScale(1));
+      bb.on('pointerup', () => {
+        bb.setScale(1);
+        unlockAudio();
+        if (buy(k)) {
+          sfx.punch(1);
+          const f = this.add.image(W / 2 - 250, y, 'fx_flare_01').setTint(U.color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.2);
+          this.tweens.add({ targets: f, scale: 1.6, alpha: 0, duration: 380, onComplete: () => f.destroy() });
+          c.setScale(1.04); this.tweens.add({ targets: c, scale: 1, duration: 160 });
+          refresh();
+        } else {
+          sfx.bonk();
+          this.tweens.add({ targets: c, x: W / 2 + 10, yoyo: true, repeat: 2, duration: 40, onComplete: () => c.setX(W / 2) });
+        }
+      });
+      c.setAlpha(0).setX(W / 2 + 60);
+      this.tweens.add({ targets: c, alpha: 1, x: W / 2, delay: 60 * i, duration: 240, ease: 'Cubic.out' });
+    });
+    refresh();
+    button(this, W / 2, H - 150, '출발하기', () => this.scene.start('game'));
+    const back = this.add.text(W / 2, H - 50, '타이틀로', { fontFamily: BODY, fontSize: '26px', fontStyle: '700', color: '#aab2bf' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    back.on('pointerup', () => this.scene.start('title'));
   }
 }

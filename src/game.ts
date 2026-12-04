@@ -3,6 +3,7 @@ import { RES, baseCam } from './res';
 import { C, ROUTE } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
 import { FAMS, emptyLevels, type Fam, type Levels } from './augment';
+import { lvl, save, persist } from './meta';
 import { sfx, unlockAudio, vibrate } from './sfx';
 
 const P_SCALE = 0.35; // 스프라이트(512px) → 월드
@@ -43,7 +44,11 @@ export class Game extends Phaser.Scene {
   get chargeSpeed() { return this.lv.wave >= 2 ? 1.5 : 1; }
   get specialMul() { return [1, 1.5, 2, 2][this.lv.whirl]; }
   get whirlSecs() { return C.whirlSeconds + [0, 0, 0.6, 1.2][this.lv.whirl]; }
-  get squeezeMul() { return [1, 0.75, 0.6, 0.55][this.lv.guard]; }
+  get squeezeMul() { return [1, 0.75, 0.6, 0.55][this.lv.guard] * (1 - lvl('grit') * 0.05); }
+  // 이번 판 골드 (끝나면 저장)
+  gold = 0;
+  goldF = 0;
+  addGold(n: number) { this.goldF += n * (1 + lvl('greed') * 0.15); const w = Math.floor(this.goldF); this.goldF -= w; this.gold += w; }
   get recoverMul() { return this.lv.guard >= 2 ? 1.5 : 1; }
   keys?: Record<string, Phaser.Input.Keyboard.Key>;
   // 시간
@@ -96,7 +101,7 @@ export class Game extends Phaser.Scene {
 
   init() {
     Object.assign(this, {
-      pax: [], heroPose: 'idle', heroPoseT: 0, heroDir: 1, heroLunge: 0, heroX: W / 2, heroY: FLOOR, heroReturnT: 0, lv: emptyLevels(), reflexT: 0, hitstop: 0, slow: 1, slowT: 0, time_: 0,
+      pax: [], heroPose: 'idle', heroPoseT: 0, heroDir: 1, heroLunge: 0, heroX: W / 2, heroY: FLOOR, heroReturnT: 0, lv: emptyLevels(), reflexT: 0, gold: 0, goldF: 0, hitstop: 0, slow: 1, slowT: 0, time_: 0,
       station: 0, phase: 'ride', phaseT: C.rideSeconds, toBoard: 0, spawnT: 0.8, doorOpen: 0,
       pressing: false, holdT: 0, charge: 0, pressHit: false, chargeTick: 0, whirlT: 0, whirlPhase: 'none', ghostT: 0, whooshT: 0,
       score: 0, combo: 0, comboT: 0, squeeze: 0, special: 0, stats: { hits: 0, misses: 0, maxCombo: 0, bestMulti: 0 }, over: false,
@@ -204,7 +209,7 @@ export class Game extends Phaser.Scene {
   }
 
   emitHud() {
-    this.game.events.emit('hud', { score: this.score, combo: this.combo, squeeze: this.squeeze, special: this.special, station: this.station, riding: this.phase === 'ride', whirl: this.whirlPhase !== 'none' });
+    this.game.events.emit('hud', { score: this.score, combo: this.combo, squeeze: this.squeeze, special: this.special, gold: this.gold, station: this.station, riding: this.phase === 'ride', whirl: this.whirlPhase !== 'none' });
   }
 
   // ── 입력 ──
@@ -267,6 +272,7 @@ export class Game extends Phaser.Scene {
     this.stats.bestMulti = Math.max(this.stats.bestMulti, n);
     const g = Math.round((C.baseScore * n + (this.combo - 1) * C.comboBonus) * mul * (1 + (n - 1) * 0.15));
     this.score += g;
+    this.addGold(n);
     if (this.whirlPhase === 'none') this.special = Math.min(100, this.special + C.specialPerHit * n * this.specialMul);
     return g;
   }
@@ -276,6 +282,7 @@ export class Game extends Phaser.Scene {
     p.state = 'hit'; p.pressing = false; p.t = 0;
     p.img.setTexture(`${p.tk}_hit`).setTintFill(0xffffff);
     p.img.setScale(P_SCALE * p.base * 1.22 * (p.facing), P_SCALE * p.base * 0.84);
+    power *= 1 + lvl('power') * 0.05;
     p.pending = { vx: dir * rand(900, 1300) * power, vy: -rand(700, 1150) * power, vrot: dir * rand(700, 1300) * power };
     const hx = p.x - dir * 30 * p.base, hy = p.y - 130 * p.base;
     const s = this.add.image(hx, hy, 'spark').setDepth(2001).setScale(0.25 * power).setRotation(Math.random() * 6);
@@ -343,17 +350,41 @@ export class Game extends Phaser.Scene {
     this.hero.setFlipX(dir < 0);
     this.setHero('punch', 0.14);
     this.heroLunge = 26;
-    const g = this.award(1, 1);
-    if (p.chief >= 0) this.bossHit(p, dir, this.lv.fist >= 2 ? 2 : 1);
-    else this.impact(p, dir, 1);
+    const crit = Math.random() < 0.05 + lvl('crit') * 0.04;
+    const g = this.award(1, crit ? 2 : 1);
+    if (crit) this.addGold(1);
+    if (p.chief >= 0) this.bossHit(p, dir, (this.lv.fist >= 2 ? 2 : 1) * (crit ? 2 : 1));
+    else this.impact(p, dir, crit ? 1.6 : 1);
     if (this.lv.fist) this.chainPunch(p, dir);
-    this.hitstop = Math.max(this.hitstop, C.hitstop + Math.min(0.04, this.combo * 0.002));
+    if (lvl('splash')) this.splash(p, dir);
+    if (crit) this.critFx(p, dir);
+    this.hitstop = Math.max(this.hitstop, C.hitstop + Math.min(0.04, this.combo * 0.002) + (crit ? 0.05 : 0));
     this.cameras.main.shake(90, 0.007);
     vibrate(18);
     if (this.combo > 1 && this.combo % 5 === 0) sfx.combo(this.combo / 5);
     this.popup(p.x, p.y - 250 * p.base, `+${g}`, '#ffffff', 34);
     this.sfxWord(p.x - dir * 40 * p.base, p.y - 170 * p.base, dir);
     this.emitHud();
+  }
+
+  // 스플래시(영구 업그레이드): 맞은 사람 주변을 같이 날린다
+  splash(p: Pax, dir: number) {
+    const r = 60 + lvl('splash') * 20;
+    const near = this.pax.filter((q) => q !== p && q.state === 'walk' && q.chief < 0 && Math.hypot(q.x - p.x, (q.y - p.y) * 1.6) < r);
+    this.fx('circle_02', p.x, p.y - 110 * p.base, { tint: 0xff9a3c, from: 0.2, to: (r * 2.2) / 256, dur: 260, alpha: 0.8 });
+    if (!near.length) return;
+    near.forEach((q) => this.impact(q, Math.sign(q.x - p.x) || dir, 0.85, false));
+    this.award(near.length, 1);
+  }
+
+  critFx(p: Pax, dir: number) {
+    const x = p.x, y = p.y - 150 * p.base;
+    this.fx('star_07', x, y, { tint: 0xff3b2f, from: 0.5, to: 2.2, dur: 320, rot: Math.random() * 6 });
+    this.fx('flare_01', x, y, { tint: 0xffffff, from: 0.4, to: 1.8, dur: 260 });
+    const t = this.add.text(x + dir * 30, y - 90, '크리티컬!', { fontFamily: DISPLAY, fontSize: '50px', color: '#ff3b2f', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5).setDepth(2101).setScale(1.8).setAngle(dir * -8);
+    this.tweens.add({ targets: t, scale: 1, duration: 120, ease: 'Back.out' });
+    this.tweens.add({ targets: t, y: t.y - 60, alpha: 0, delay: 380, duration: 300, onComplete: () => t.destroy() });
+    this.cameras.main.shake(140, 0.012);
   }
 
   // 강철 주먹: 맞은 사람 옆 승객도 같이 날린다. 초진화(천둥 주먹)는 작은 충격파
@@ -718,7 +749,7 @@ export class Game extends Phaser.Scene {
   chiefAlive() { return this.pax.some((p) => p.chief >= 0 && (p.state === 'walk' || p.state === 'orbit')); }
 
   bossHit(p: Pax, dir: number, dmg: number, sound = true) {
-    p.hp -= dmg;
+    p.hp -= dmg * (1 + lvl('power') * 0.15);
     if (p.hp <= 0) return this.bossKO(p, dir);
     p.stun = 0.22;
     p.x = Phaser.Math.Clamp(p.x + dir * 46, 40, W - 40);
@@ -751,6 +782,7 @@ export class Game extends Phaser.Scene {
     sfx.boom(); this.time.delayedCall(120, () => sfx.boom());
     vibrate([80, 40, 160]);
     this.score += cfg.bonus;
+    this.addGold(cfg.bonus / 10);
     this.special = Math.min(100, this.special + 40);
     this.game.events.emit('bigtext', 'K.O.!', `${cfg.name} 격파 +${cfg.bonus}`, '#ff3b2f');
   }
@@ -1021,10 +1053,12 @@ export class Game extends Phaser.Scene {
       this.cameras.main.shake(500, 0.015);
       this.hero.setTexture('h_charge').setTint(0xff8888);
     }
+    if (reason === 'arrived') this.addGold(100);
+    save.gold += this.gold; persist();
     this.game.events.emit('finish', reason);
     this.time.delayedCall(1300, () => {
       this.scene.stop('ui');
-      this.scene.start('result', { score: this.score, reason, station: ROUTE[this.station].name, stats: this.stats });
+      this.scene.start('result', { score: this.score, reason, station: ROUTE[this.station].name, stats: this.stats, gold: this.gold });
     });
   }
 }
