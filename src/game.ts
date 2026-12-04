@@ -708,6 +708,12 @@ export class Game extends Phaser.Scene {
         p.img.setDepth(p.y);
       } else if (p.state === 'fly' || p.state === 'splat') {
         p.img.setRotation(Phaser.Math.DegToRad(p.rot)).setDepth(1500 + p.y * 0.01);
+        // 날아가는 초반엔 잔상을 남겨 속도감을 준다
+        if (p.state === 'fly' && p.t < 0.32 && Math.floor(p.t * 28) !== Math.floor((p.t - dt) * 28)) {
+          const gh = this.add.image(p.img.x, p.img.y, p.img.texture.key).setOrigin(p.img.originX, p.img.originY)
+            .setScale(p.img.scaleX, p.img.scaleY).setRotation(p.img.rotation).setDepth(p.img.depth - 1).setTintFill(0xffffff).setAlpha(0.5);
+          this.tweens.add({ targets: gh, alpha: 0, duration: 150, onComplete: () => gh.destroy() });
+        }
         if (p.state === 'splat') p.img.setAlpha(Math.max(0, 1 - p.t * 1.2));
       }
     }

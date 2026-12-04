@@ -56,10 +56,11 @@ function hair(l: Look) {
 function face(pose: PPose, l: Look) {
   const s = `stroke="${INK}" stroke-width="3" stroke-linecap="round"`;
   if (pose === 'fly')
-    return `<g ${s}><path d="M55 33 l7 7 M62 33 l-7 7 M66 33 l7 7 M73 33 l-7 7"/><ellipse cx="66" cy="52" rx="6" ry="7" fill="#7a2230" stroke-width="2.5"/></g>`;
+    // 날아갈 때: 소용돌이 눈 + 혀
+    return `<g ${s} fill="none"><path d="M58 37 m-5 0 a5 5 0 1 0 5 -5 a3 3 0 1 0 3 3"/><path d="M71 37 m-5 0 a5 5 0 1 0 5 -5 a3 3 0 1 0 3 3"/></g><path d="M58 48 Q66 60 75 48 Z" fill="#7a2230" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/><path d="M64 53 q4 9 9 2 l-2 -4 Z" fill="#ff7a8a" stroke="${INK}" stroke-width="2"/>`;
   if (pose === 'hit')
-    // 맞는 순간: 눈 질끈, 볼 찌그러짐, 침
-    return `<g ${s} fill="none"><path d="M54 36 q4 -4 8 0 M66 36 q4 -4 8 0"/><path d="M58 50 q8 -6 14 2" stroke-width="3.5"/></g><ellipse cx="74" cy="46" rx="6" ry="4" fill="#ff8a8a" opacity=".9"/><circle cx="84" cy="50" r="2.5" fill="#bfe8ff" stroke="${INK}" stroke-width="1.2"/><circle cx="90" cy="45" r="1.8" fill="#bfe8ff"/>`;
+    // 맞는 순간: 눈알 튀어나옴, 입 크게 벌림, 이 보임, 침과 땀
+    return `<g stroke="${INK}" stroke-width="2.5"><circle cx="58" cy="35" r="7" fill="#fff"/><circle cx="72" cy="35" r="7" fill="#fff"/><circle cx="60" cy="36" r="2" fill="${INK}"/><circle cx="70" cy="34" r="2" fill="${INK}"/><path d="M55 44 Q66 40 78 46 Q76 60 64 60 Q55 58 55 44 Z" fill="#7a2230" stroke-linejoin="round"/><path d="M57 45 Q66 42 76 47 L75 50 Q66 46 57 48 Z" fill="#fff" stroke-width="1.5"/></g><path d="M80 24 q5 7 0 11 q-5 -4 0 -11" fill="#8fd3ff" stroke="${INK}" stroke-width="2"/><circle cx="84" cy="52" r="2.8" fill="#bfe8ff" stroke="${INK}" stroke-width="1.2"/><circle cx="91" cy="47" r="2" fill="#bfe8ff"/>`;
   if (pose === 'press')
     return `<g ${s} fill="none"><path d="M55 34 l7 4 l-7 4 M74 34 l-7 4 l7 4"/><path d="M58 52 q3 -3 6 0 q3 3 6 0 q3 -3 6 0"/></g><ellipse cx="57" cy="46" rx="4" ry="2.5" fill="#f08a8a" opacity=".8"/><path d="M80 22 q4 6 0 9 q-4 -3 0 -9" fill="#8fd3ff" stroke="${INK}" stroke-width="2"/>`;
   const eyes = l.item === 'phone'
@@ -75,8 +76,8 @@ export function passengerSVG(look: number, pose: PPose, scale = 2) {
   const step = pose === 'walkA' ? 1 : pose === 'walkB' ? -1 : 0;
   const sw = step * 9;
   const feet = fly ? [[26, 126], [76, 120]] : hit ? [[40, 134], [62, 132]] : [[44 + sw, 134], [58 - sw, 134]];
-  const hand = fly ? [84, 14] : hit ? [20, 60] : press ? [92, 74] : l.item === 'phone' ? [72, 58] : l.item === 'coffee' ? [76, 86] : [62 - sw * 0.6, 102];
-  const back = fly ? [18, 20] : hit ? [14, 76] : press ? [86, 66] : [38 + sw * 0.6, 100];
+  const hand = fly ? [100, 52] : hit ? [20, 60] : press ? [92, 74] : l.item === 'phone' ? [72, 58] : l.item === 'coffee' ? [76, 86] : [62 - sw * 0.6, 102];
+  const back = fly ? [8, 34] : hit ? [14, 76] : press ? [86, 66] : [38 + sw * 0.6, 100];
   // 맞는 순간엔 상체가 뒤로 꺾인다
   const lean = hit ? `transform="rotate(-14 52 104)"` : '';
   const parts: string[] = [];
@@ -90,8 +91,12 @@ export function passengerSVG(look: number, pose: PPose, scale = 2) {
   if (l.tie) upper.push(`<path d="M46 58 L52 66 L58 58 Z" fill="#f4f4f4" stroke="${INK}" stroke-width="2"/><path d="M50 64 L54 64 L56 86 L52 92 L48 86 Z" fill="${l.tie}" stroke="${INK}" stroke-width="2"/>`);
   if (l.hairStyle === 'hood') upper.push(`<path d="M40 60 Q52 70 64 60" stroke="${INK}" stroke-width="2.5" fill="none"/>`);
   if (l.hairStyle === 'perm') upper.push(`<path d="M52 58 L52 108" stroke="${INK}" stroke-width="2" stroke-dasharray="3 3"/>`);
+  // 머리를 키워 표정이 작은 화면에서도 읽히게 (목 기준 1.18배)
+  const hs = hit ? 'translate(52 60) scale(1.3 1.06) translate(-52 -60)' : 'translate(52 60) scale(1.18) translate(-52 -60)';
+  upper.push(`<g transform="${hs}">`);
   upper.push(`<circle cx="36" cy="42" r="5" fill="${dark(l.skin, 0.9)}" stroke="${INK}" stroke-width="2.5"/>` + head(52, 38, 24, l.skin, 5) + `<ellipse cx="72" cy="47" rx="5" ry="3" fill="#ff8f8f" opacity=".45"/>`);
   upper.push(hair(l)!, face(pose, l));
+  upper.push(`</g>`);
   const holding = !fly && !hit;
   if (l.item === 'briefcase' && holding) upper.push(`<rect x="${hand[0] - 4}" y="${hand[1] + 2}" width="26" height="18" rx="3" fill="#7a4a2a" stroke="${INK}" stroke-width="3"/>`);
   if (l.item === 'bag' && holding) upper.push(`<path d="M${hand[0] - 6} ${hand[1] + 2} h22 l-3 22 h-16 Z" fill="#fff" stroke="${INK}" stroke-width="3"/>`);
@@ -140,7 +145,8 @@ export function heroSVG(pose: HPose, scale = 2) {
   } else {
     p.push(`<path d="M60 58 L60 108" stroke="#c9ced8" stroke-width="2"/>`);
   }
-  // 머리
+  // 머리 (1.12배, 목 기준)
+  p.push(`<g transform="translate(60 58) scale(1.12) translate(-60 -58)">`);
   p.push(head(60, 34, 25, SKIN, isBack ? 0 : 4));
   if (isBack) {
     p.push(`<path d="M35 36 Q34 6 60 8 Q86 8 85 36 Q84 52 60 56 Q36 52 35 36 Z" fill="#1f1b20" stroke="${INK}" stroke-width="2.5"/><path d="M35 26 Q60 16 85 26 L85 32 Q60 22 35 32 Z" fill="#d6332c" stroke="${INK}" stroke-width="2"/><path d="M58 28 l-8 16 l12 -6 Z" fill="#d6332c" stroke="${INK}" stroke-width="2"/>`);
@@ -153,6 +159,7 @@ export function heroSVG(pose: HPose, scale = 2) {
       p.push(`<path d="M47 41 l7 2 M73 41 l-7 2" stroke="${INK}" stroke-width="3.5" stroke-linecap="round"/><path d="M50 47 Q60 62 70 47 Z" fill="#7a2230" stroke="${INK}" stroke-width="2.5" stroke-linejoin="round"/><path d="M52 48 h16" stroke="#fff" stroke-width="2.5"/>`);
     }
   }
+  p.push(`</g>`);
   if (isBack) p.push(arm(42, 68, back[0], back[1], fr));
   p.push(arm(78, 68, front[0], front[1], fr));
   p.push(`</g>`);
