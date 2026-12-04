@@ -139,14 +139,18 @@ export class Shop extends Phaser.Scene {
       this.tweens.add({ targets: ic, angle: 360, duration: 7000, repeat: -1 });
       const name = this.add.text(-180, -50, U.name, { fontFamily: DISPLAY, fontSize: '38px', color: '#ffffff' });
       const lv = this.add.text(-180 + name.width + 14, -42, '', { fontFamily: DISPLAY, fontSize: '26px', color: '#' + U.color.toString(16).padStart(6, '0') });
-      const desc = this.add.text(-180, 4, '', { fontFamily: BODY, fontSize: '22px', fontStyle: '700', color: '#cfd5df', wordWrap: { width: 300, useAdvancedWrap: true } });
+      const desc = this.add.text(-180, 2, '', { fontFamily: BODY, fontSize: '21px', fontStyle: '700', color: '#cfd5df', wordWrap: { width: 340, useAdvancedWrap: true } });
+      // 레벨 칸 10개: 몇 번까지 올릴 수 있는지 한눈에
+      const pips = Array.from({ length: U.max }, (_, j) => this.add.rectangle(-180 + j * 31 + 13, 50, 26, 12, 0x3a3f50).setStrokeStyle(2, 0x0b0d1a));
+      c.add(pips);
       const bb = this.add.rectangle(230, 0, 150, 96, 0xf5c542).setStrokeStyle(4, 0x1d1a24).setInteractive({ useHandCursor: true });
       const bt = this.add.text(230, 0, '', { fontFamily: DISPLAY, fontSize: '32px', color: '#1d1a24', align: 'center' }).setOrigin(0.5);
       c.add([name, lv, desc, bb, bt]);
       rows.push(() => {
         const l = save.up[k], max = l >= U.max, price = cost(k, l), ok = !max && save.gold >= price;
-        lv.setText(`Lv ${l}/${U.max}`);
-        desc.setText((max ? '' : '다음: ') + U.desc(max ? l : l + 1));
+        lv.setText(max ? 'MAX' : `Lv ${l} / 최대 ${U.max}`);
+        desc.setText(l === 0 ? `다음: ${U.desc(1)}` : `현재: ${U.desc(l)}`);
+        pips.forEach((pp, j) => pp.setFillStyle(j < l ? U.color : 0x3a3f50));
         bt.setText(max ? 'MAX' : `G ${price}`);
         bb.setFillStyle(max ? 0x3a3f50 : ok ? 0xf5c542 : 0x5a5f6e);
         bt.setColor(max || !ok ? '#aab2bf' : '#1d1a24');

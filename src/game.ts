@@ -3,7 +3,7 @@ import { RES, baseCam } from './res';
 import { C, ROUTE } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
 import { FAMS, emptyLevels, type Fam, type Levels } from './augment';
-import { lvl, save, persist } from './meta';
+import { lvl, save, persist, STAT } from './meta';
 import { sfx, unlockAudio, vibrate } from './sfx';
 
 const P_SCALE = 0.35; // 스프라이트(512px) → 월드
@@ -44,11 +44,11 @@ export class Game extends Phaser.Scene {
   get chargeSpeed() { return this.lv.wave >= 2 ? 1.5 : 1; }
   get specialMul() { return [1, 1.5, 2, 2][this.lv.whirl]; }
   get whirlSecs() { return C.whirlSeconds + [0, 0, 0.6, 1.2][this.lv.whirl]; }
-  get squeezeMul() { return [1, 0.75, 0.6, 0.55][this.lv.guard] * (1 - lvl('grit') * 0.05); }
+  get squeezeMul() { return [1, 0.75, 0.6, 0.55][this.lv.guard] * STAT.grit(lvl('grit')); }
   // 이번 판 골드 (끝나면 저장)
   gold = 0;
   goldF = 0;
-  addGold(n: number) { this.goldF += n * (1 + lvl('greed') * 0.15); const w = Math.floor(this.goldF); this.goldF -= w; this.gold += w; }
+  addGold(n: number) { this.goldF += n * STAT.greed(lvl('greed')); const w = Math.floor(this.goldF); this.goldF -= w; this.gold += w; }
   get recoverMul() { return this.lv.guard >= 2 ? 1.5 : 1; }
   keys?: Record<string, Phaser.Input.Keyboard.Key>;
   // 시간
@@ -283,7 +283,7 @@ export class Game extends Phaser.Scene {
     p.state = 'hit'; p.pressing = false; p.t = 0;
     p.img.setTexture(`${p.tk}_hit`).setTintFill(0xffffff);
     p.img.setScale(P_SCALE * p.base * 1.22 * (p.facing), P_SCALE * p.base * 0.84);
-    power *= 1 + lvl('power') * 0.05;
+    power *= STAT.knock(lvl('power'));
     p.pending = { vx: dir * rand(900, 1300) * power, vy: -rand(700, 1150) * power, vrot: dir * rand(700, 1300) * power };
     const hx = p.x - dir * 30 * p.base, hy = p.y - 130 * p.base;
     const s = this.add.image(hx, hy, 'spark').setDepth(2001).setScale(0.25 * power).setRotation(Math.random() * 6);
@@ -352,7 +352,7 @@ export class Game extends Phaser.Scene {
     this.hero.setFlipX(dir < 0);
     this.setHero('punch', 0.14);
     this.heroLunge = 26;
-    const crit = Math.random() < 0.05 + lvl('crit') * 0.04;
+    const crit = Math.random() < STAT.crit(lvl('crit'));
     const g = this.award(1, crit ? 2 : 1);
     if (crit) this.addGold(1);
     if (p.chief >= 0) this.bossHit(p, dir, (this.lv.fist >= 2 ? 2 : 1) * (crit ? 2 : 1));
@@ -371,7 +371,7 @@ export class Game extends Phaser.Scene {
 
   // 스플래시(영구 업그레이드): 맞은 사람 주변을 같이 날린다
   splash(p: Pax, dir: number) {
-    const r = 60 + lvl('splash') * 20;
+    const r = STAT.splash(lvl('splash'));
     const near = this.pax.filter((q) => q !== p && q.state === 'walk' && q.chief < 0 && Math.hypot(q.x - p.x, (q.y - p.y) * 1.6) < r);
     this.fx('circle_02', p.x, p.y - 110 * p.base, { tint: 0xff9a3c, from: 0.2, to: (r * 2.2) / 256, dur: 260, alpha: 0.8 });
     if (!near.length) return;
@@ -752,7 +752,7 @@ export class Game extends Phaser.Scene {
   chiefAlive() { return this.pax.some((p) => p.chief >= 0 && (p.state === 'walk' || p.state === 'orbit')); }
 
   bossHit(p: Pax, dir: number, dmg: number, sound = true) {
-    p.hp -= dmg * (1 + lvl('power') * 0.15);
+    p.hp -= dmg * STAT.powerDmg(lvl('power'));
     if (p.hp <= 0) return this.bossKO(p, dir);
     p.stun = 0.22;
     p.x = Phaser.Math.Clamp(p.x + dir * 46, 40, W - 40);

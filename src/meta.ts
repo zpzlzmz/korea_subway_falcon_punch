@@ -1,14 +1,24 @@
 // 영구 성장: 골드는 죽어도 남고, 상점에서 능력치를 올린 뒤 다시 탄다
 export type UpKey = 'power' | 'crit' | 'splash' | 'greed' | 'grit';
+// 능력치 공식: 한 곳에서 관리 (밸런스는 여기만 고치면 된다). 10레벨을 다 올려도 '조금 더 세다' 수준
+export const STAT = {
+  powerDmg: (l: number) => 1 + l * 0.08, // 보스 피해 최대 +80%
+  knock: (l: number) => 1 + l * 0.03, // 날리는 힘 최대 +30%
+  crit: (l: number) => 0.03 + l * 0.025, // 크리티컬 확률 최대 28%
+  splash: (l: number) => (l ? 50 + l * 12 : 0), // 반경 최대 170px
+  greed: (l: number) => 1 + l * 0.1, // 골드 최대 +100%
+  grit: (l: number) => 1 - l * 0.03, // 압박 최대 -30%
+};
+const pct = (v: number) => Math.round(v * 100);
 export const UPS: Record<UpKey, { name: string; icon: string; color: number; max: number; base: number; desc: (l: number) => string }> = {
-  power: { name: '공격력', icon: 'spark_01', color: 0xff5a3c, max: 10, base: 30, desc: (l) => `보스 피해 +${l * 15}%, 날리는 힘 +${l * 5}%` },
-  crit: { name: '크리티컬', icon: 'star_07', color: 0xffd23a, max: 10, base: 40, desc: (l) => `${5 + l * 4}% 확률로 피해 2배, 골드 2배` },
-  splash: { name: '스플래시', icon: 'circle_02', color: 0xff9a3c, max: 10, base: 50, desc: (l) => (l ? `맞은 사람 주변 ${60 + l * 20}px까지 같이 날아감` : '펀치가 주변 사람까지 날린다') },
-  greed: { name: '골드 획득', icon: 'flare_01', color: 0xf5c542, max: 10, base: 35, desc: (l) => `골드 +${l * 15}%` },
-  grit: { name: '맷집', icon: 'magic_02', color: 0x7be36a, max: 10, base: 35, desc: (l) => `압박이 ${l * 5}% 덜 찬다` },
+  power: { name: '공격력', icon: 'spark_01', color: 0xff5a3c, max: 10, base: 30, desc: (l) => `보스 피해 +${pct(STAT.powerDmg(l) - 1)}%, 넉백 +${pct(STAT.knock(l) - 1)}%` },
+  crit: { name: '크리티컬', icon: 'star_07', color: 0xffd23a, max: 10, base: 40, desc: (l) => `확률 ${(STAT.crit(l) * 100).toFixed(1).replace('.0', '')}% · 피해·골드 2배` },
+  splash: { name: '스플래시', icon: 'circle_02', color: 0xff9a3c, max: 10, base: 50, desc: (l) => `주변 ${STAT.splash(l)}px 같이 날림` },
+  greed: { name: '골드 획득', icon: 'flare_01', color: 0xf5c542, max: 10, base: 35, desc: (l) => `골드 +${pct(STAT.greed(l) - 1)}%` },
+  grit: { name: '맷집', icon: 'magic_02', color: 0x7be36a, max: 10, base: 35, desc: (l) => `압박이 ${pct(1 - STAT.grit(l))}% 덜 찬다` },
 };
 export const UP_KEYS = Object.keys(UPS) as UpKey[];
-export const cost = (k: UpKey, l: number) => Math.round(UPS[k].base * Math.pow(1.6, l));
+export const cost = (k: UpKey, l: number) => Math.round(UPS[k].base * Math.pow(1.5, l));
 
 type Save = { gold: number; up: Record<UpKey, number> };
 const KEY = 'subway-punch-save-v1';
