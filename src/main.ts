@@ -3,6 +3,7 @@ import { Boot } from './boot';
 import { Game } from './game';
 import { UI } from './ui';
 import { Title, Result } from './scenes';
+import { Augment } from './augment';
 import { W, H } from './bg';
 import { RES } from './res';
 
@@ -15,5 +16,5 @@ import { RES } from './res';
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 3 },
   render: { antialias: true },
-  scene: [Boot, Title, Game, UI, Result],
+  scene: [Boot, Title, Game, UI, Augment, Result],
 });

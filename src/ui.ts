@@ -3,6 +3,7 @@ import { RES, baseCam } from './res';
 import { ROUTE } from './config';
 import { W, H, FLOOR } from './bg';
 import { DISPLAY, Game } from './game';
+import { FAMS, type Fam, type Levels } from './augment';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 
@@ -19,7 +20,23 @@ export class UI extends Phaser.Scene {
   targetScore = 0;
   danger!: Phaser.GameObjects.Rectangle;
 
+  augRow!: Phaser.GameObjects.Container;
+
   constructor() { super('ui'); }
+
+  // 가진 증강: HUD 아래 작은 칩 (아이콘 + 레벨 칸)
+  drawAugs(lv: Levels) {
+    this.augRow.removeAll(true);
+    let x = W - 24;
+    (Object.keys(FAMS) as Fam[]).filter((f) => lv[f] > 0).reverse().forEach((f) => {
+      const F = FAMS[f], evo = lv[f] >= 3;
+      const cx = x - 34, cy = 284;
+      this.augRow.add(this.add.circle(cx, cy, 30, 0x101425, 0.9).setStrokeStyle(evo ? 5 : 3, evo ? 0xffd23a : F.color));
+      this.augRow.add(this.add.image(cx, cy, 'fx_' + F.icon).setTint(F.color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.26));
+      for (let k = 0; k < 3; k++) this.augRow.add(this.add.rectangle(cx - 18 + k * 18, cy + 40, 14, 7, k < lv[f] ? (evo ? 0xffd23a : F.color) : 0x3a3f50).setStrokeStyle(1, 0x0b0d1a));
+      x -= 78;
+    });
+  }
 
   create() {
     baseCam(this);
@@ -61,7 +78,7 @@ export class UI extends Phaser.Scene {
     this.tweens.add({ targets: this.btn, scale: 1.06, yoyo: true, repeat: -1, duration: 380, ease: 'Sine.inOut' });
 
     // 시작 안내
-    const tip = this.add.text(W / 2, H - 120, '탭한 승객에게 돌진 펀치\n꾹 눌렀다 떼면 = 주변 싹', { fontFamily: BODY, fontSize: '30px', fontStyle: '900', color: '#ffffff', align: 'center', backgroundColor: '#1d1a24cc', padding: { x: 28, y: 16 } }).setOrigin(0.5);
+    const tip = this.add.text(W / 2, H - 120, '승객 탭 = 돌진 펀치 · 바닥 탭 = 이동\n꾹 눌렀다 떼면 = 주변 싹', { fontFamily: BODY, fontSize: '30px', fontStyle: '900', color: '#ffffff', align: 'center', backgroundColor: '#1d1a24cc', padding: { x: 28, y: 16 } }).setOrigin(0.5);
     this.time.delayedCall(5000, () => this.tweens.add({ targets: tip, alpha: 0, duration: 400, onComplete: () => tip.destroy() }));
 
     const ev = this.game.events;
@@ -69,6 +86,8 @@ export class UI extends Phaser.Scene {
     on('hud', this.onHud);
     on('station', this.onStation);
     on('bigtext', this.bigText);
+    on('aug', this.drawAugs);
+    this.augRow = this.add.container(0, 0);
     on('cutin', this.cutin);
     on('chief', this.chiefBanner);
     on('finish', this.onFinish);
