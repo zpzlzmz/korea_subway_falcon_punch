@@ -32,7 +32,7 @@ const blank = (): Save => ({ gold: 0, up: { power: 0, crit: 0, critDmg: 0, bigCr
 function load(): Save {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && typeof s.gold === 'number') return { gold: s.gold, up: { ...blank().up, ...s.up }, records: Array.isArray(s.records) ? s.records : [], chars: Array.isArray(s.chars) ? s.chars : ['h'], sel: typeof s.sel === 'string' ? s.sel : 'h' };
+    if (s && typeof s.gold === 'number') return { ...s, gold: s.gold, up: { ...blank().up, ...s.up }, records: Array.isArray(s.records) ? s.records : [], chars: Array.isArray(s.chars) ? s.chars : ['h'], sel: typeof s.sel === 'string' ? s.sel : 'h' }; // 장비·펫·레벨 등 다른 저장값도 그대로 유지
   } catch { /* 저장소를 못 쓰는 환경: 이번 세션만 유지 */ }
   return blank();
 }
@@ -92,4 +92,21 @@ export function addXp(n: number) {
   let ups = 0;
   while (st.xp >= xpNeed(st.lv)) { st.xp -= xpNeed(st.lv); st.lv++; ups++; }
   return ups;
+}
+
+// 펫: 주인공을 따라다니며 알아서 때린다. 한 마리만 데려갈 수 있다
+export const PETS: { id: string; name: string; cost: number; every: number; pct: number; aoe: number; fly: boolean; text: string }[] = [
+  { id: 'pet0', name: '넥타이 비둘기', cost: 1500, every: 1.2, pct: 0.3, aoe: 0, fly: true, text: '1.2초마다 공격력 30% 쪼기' },
+  { id: 'pet1', name: '복싱 고양이', cost: 2500, every: 0.8, pct: 0.4, aoe: 0, fly: false, text: '0.8초마다 공격력 40% 냥펀치' },
+  { id: 'pet2', name: '분노 로봇청소기', cost: 4000, every: 1.6, pct: 0.5, aoe: 150, fly: false, text: '1.6초마다 주변 전체 공격력 50%' },
+];
+function ps() { const s = save as any; if (!s.pets) { s.pets = []; s.pet = ''; } return s as { pets: string[]; pet: string }; }
+export const curPet = () => PETS.find((p) => p.id === ps().pet);
+export const ownsPet = (id: string) => ps().pets.includes(id);
+export function petTap(id: string): 'sel' | 'off' | 'buy' | 'gold' {
+  const st = ps(), p = PETS.find((x) => x.id === id)!;
+  if (st.pets.includes(id)) { st.pet = st.pet === id ? '' : id; persist(); return st.pet ? 'sel' : 'off'; }
+  if (save.gold < p.cost) return 'gold';
+  save.gold -= p.cost; st.pets.push(id); st.pet = id; persist();
+  return 'buy';
 }

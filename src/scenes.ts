@@ -4,7 +4,7 @@ import { W, H, addBg } from './bg';
 import { DISPLAY } from './game';
 import { unlockAudio, sfx } from './sfx';
 import { RAR, SLOT_NAME, MAX_LV, BOX_COST, items, equipped, isEquipped, openBox, equip, sell, sellPrice, enhance, enhanceCost, enhanceRate, statText, itemName, type Item, type Slot } from './gear';
-import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, xpState, CHARS, buyChar, selectChar, type UpKey } from './meta';
+import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, xpState, CHARS, buyChar, selectChar, PETS, ownsPet, curPet, petTap, type UpKey } from './meta';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 
@@ -23,10 +23,10 @@ function button(scene: Phaser.Scene, x: number, y: number, label: string, onTap:
 
 // 캐릭터 · 장비 · 업그레이드 사이를 오가는 위쪽 탭
 function tabs(scene: Phaser.Scene, cur: string) {
-  const list: [string, string][] = [['chars', '캐릭터'], ['gear', '장비'], ['shop', '업그레이드']];
+  const list: [string, string][] = [['chars', '캐릭터'], ['pets', '펫'], ['gear', '장비'], ['shop', '업그레이드']];
   list.forEach(([k, label], i) => {
-    const x = W / 2 + (i - 1) * 200, on = k === cur;
-    const r = scene.add.rectangle(x, 30, 180, 48, on ? 0xffd23a : 0x232838).setStrokeStyle(3, 0x0b0d1a).setDepth(20);
+    const x = W / 2 + (i - 1.5) * 170, on = k === cur;
+    const r = scene.add.rectangle(x, 30, 158, 48, on ? 0xffd23a : 0x232838).setStrokeStyle(3, 0x0b0d1a).setDepth(20);
     scene.add.text(x, 30, label, { fontFamily: DISPLAY, fontSize: '24px', color: on ? '#1d1a24' : '#cfd5df' }).setOrigin(0.5).setDepth(21);
     if (!on) r.setInteractive({ useHandCursor: true }).on('pointerup', () => scene.scene.start(k));
   });
@@ -361,5 +361,51 @@ export class Gear extends Phaser.Scene {
     const t = this.add.text(W / 2, H / 2 - 40, text, { fontFamily: DISPLAY, fontSize: '54px', color, stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5).setDepth(50).setScale(0.4);
     this.tweens.add({ targets: t, scale: 1, duration: 180, ease: 'Back.out' });
     this.tweens.add({ targets: t, alpha: 0, y: t.y - 60, delay: 700, duration: 300, onComplete: () => t.destroy() });
+  }
+}
+
+// 펫 고르기 / 해금 (한 마리만, 다시 누르면 해제)
+export class Pets extends Phaser.Scene {
+  constructor() { super('pets'); }
+  create() {
+    baseCam(this);
+    addBg(this);
+    tabs(this, 'pets');
+    this.add.rectangle(W / 2, H / 2, W, H, 0x0d1020, 0.88);
+    const top = Math.max(90, (H - 1280) / 2 + 90);
+    this.add.text(W / 2, top, '펫', { fontFamily: DISPLAY, fontSize: '68px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5);
+    const goldT = this.add.text(W / 2, top + 76, '', { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5);
+    const rows: (() => void)[] = [];
+    const refresh = () => { goldT.setText(`보유 골드  G ${save.gold}`); rows.forEach((f) => f()); };
+    PETS.forEach((pt, i) => {
+      const y = top + 260 + i * 260;
+      const c = this.add.container(W / 2, y);
+      const g = this.add.graphics();
+      const img = this.add.image(-210, 100, pt.id).setOrigin(0.5, 1).setScale(0.6);
+      this.tweens.add({ targets: img, y: pt.fly ? 80 : 96, yoyo: true, repeat: -1, duration: pt.fly ? 300 : 600, ease: 'Sine.inOut' });
+      const name = this.add.text(-80, -70, pt.name, { fontFamily: DISPLAY, fontSize: '38px', color: '#ffffff' });
+      const desc = this.add.text(-80, -16, pt.text, { fontFamily: BODY, fontSize: '22px', fontStyle: '700', color: '#cfd5df', wordWrap: { width: 380 } });
+      const bb = this.add.rectangle(130, 66, 220, 64, 0xf5c542).setStrokeStyle(4, 0x1d1a24);
+      const bt = this.add.text(130, 66, '', { fontFamily: DISPLAY, fontSize: '28px', color: '#1d1a24' }).setOrigin(0.5);
+      c.add([g, img, name, desc, bb, bt]);
+      c.setSize(640, 230).setInteractive({ useHandCursor: true });
+      rows.push(() => {
+        const own = ownsPet(pt.id), sel = curPet()?.id === pt.id;
+        g.clear().fillStyle(sel ? 0x24304a : 0x1c2030, 1).fillRoundedRect(-320, -115, 640, 230, 24)
+          .lineStyle(sel ? 8 : 4, sel ? 0xffd23a : 0x3a3f50, 1).strokeRoundedRect(-320, -115, 640, 230, 24);
+        img.clearTint(); if (!own) img.setTint(0x30344a);
+        bt.setText(sel ? '데려가는 중' : own ? '데려가기' : `G ${pt.cost}`);
+        bb.setFillStyle(sel ? 0xffd23a : own ? 0x2fb24a : save.gold >= pt.cost ? 0xf5c542 : 0x5a5f6e);
+      });
+      c.on('pointerup', () => {
+        const r = petTap(pt.id);
+        if (r === 'buy') { sfx.boom(); this.cameras.main.flash(150, 255, 240, 200); } else if (r === 'gold') sfx.bonk(); else sfx.punch(0.8);
+        refresh();
+      });
+    });
+    refresh();
+    button(this, W / 2, H - 150, '출발하기', () => this.scene.start('game'));
+    const back = this.add.text(W / 2, H - 50, '타이틀로', { fontFamily: BODY, fontSize: '26px', fontStyle: '700', color: '#aab2bf' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    back.on('pointerup', () => this.scene.start('title'));
   }
 }

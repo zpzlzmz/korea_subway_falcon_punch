@@ -4,7 +4,7 @@ import { C, stationAt, bossIndex, diffAt, LOOP_LEN } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
 import { FAMS, emptyLevels, type Fam, type Levels } from './augment';
 import { gearAtk, gearArmor, gearCrit, gearGold } from './gear';
-import { lvl, save, persist, STAT, addRecord, hk, curChar, addXp, lvAtk, lvGold, xpState, xpNeed } from './meta';
+import { lvl, save, persist, STAT, addRecord, hk, curChar, addXp, lvAtk, lvGold, xpState, xpNeed, curPet } from './meta';
 import { sfx, unlockAudio, vibrate } from './sfx';
 
 const P_SCALE = 0.35; // 스프라이트(512px) → 월드
@@ -125,7 +125,7 @@ export class Game extends Phaser.Scene {
 
   init() {
     Object.assign(this, {
-      pax: [], heroPose: 'idle', heroPoseT: 0, heroDir: 1, heroLunge: 0, heroX: W / 2, heroY: FLOOR, heroReturnT: 0, lv: emptyLevels(), reflexT: 0, gold: 0, goldF: 0, xpF: 0, hitstop: 0, slow: 1, slowT: 0, time_: 0,
+      pax: [], heroPose: 'idle', heroPoseT: 0, heroDir: 1, heroLunge: 0, heroX: W / 2, heroY: FLOOR, heroReturnT: 0, lv: emptyLevels(), reflexT: 0, gold: 0, goldF: 0, xpF: 0, petT: 1, petBusy: false, hitstop: 0, slow: 1, slowT: 0, time_: 0,
       station: 0, phase: 'ride', phaseT: C.rideSeconds, toBoard: 0, spawnT: 0.8, doorOpen: 0,
       pressing: false, holdT: 0, charge: 0, pressHit: false, chargeTick: 0, whirlT: 0, whirlPhase: 'none', ghostT: 0, whooshT: 0,
       score: 0, combo: 0, comboT: 0, squeeze: 0, special: 0, stats: { hits: 0, misses: 0, maxCombo: 0, bestMulti: 0 }, over: false,
@@ -147,6 +147,9 @@ export class Game extends Phaser.Scene {
     this.tornBack = this.add.graphics().setDepth(FLOOR - 75);
     this.bars = this.add.graphics().setDepth(2090);
     this.shadows = this.add.graphics().setDepth(FLOOR - 90);
+    const pet = curPet();
+    this.pet = pet ? this.add.image(W / 2 - 100, FLOOR, pet.id).setScale(0.5) : undefined;
+    this.petT = 1;
     this.tornFront = this.add.graphics().setDepth(1402);
 
     this.dim = this.add.rectangle(W / 2, H / 2, W * 2, H * 2, 0x0b0d1a).setAlpha(0).setDepth(900);
@@ -761,6 +764,40 @@ export class Game extends Phaser.Scene {
   tornBack!: Phaser.GameObjects.Graphics;
   bars!: Phaser.GameObjects.Graphics;
   shadows!: Phaser.GameObjects.Graphics;
+  pet?: Phaser.GameObjects.Image;
+  petT = 1;
+  petBusy = false;
+
+  // 펫: 주인공 뒤를 따라다니다가 주기마다 가까운 승객에게 달려가 때린다
+  stepPet(dt: number) {
+    const cfg = curPet();
+    if (!this.pet || !cfg) return;
+    const back = -this.heroDir * 110;
+    const hx = this.hero.x + back, hy = this.heroY - (cfg.fly ? 230 : 0) + Math.sin(this.time_ * (cfg.fly ? 8 : 5)) * (cfg.fly ? 14 : 4);
+    if (!this.petBusy) {
+      this.pet.x = lerp(this.pet.x, hx, 1 - Math.exp(-8 * dt));
+      this.pet.y = lerp(this.pet.y, hy, 1 - Math.exp(-8 * dt));
+      this.pet.setFlipX(this.heroDir < 0).setDepth(cfg.fly ? 1600 : this.pet.y + 40);
+    }
+    this.petT -= dt;
+    if (this.petT > 0 || this.petBusy || this.whirlPhase !== 'none') return;
+    const t = this.pax.filter((q) => q.state === 'walk').sort((a, b) => Math.abs(a.x - this.pet!.x) - Math.abs(b.x - this.pet!.x))[0];
+    if (!t || Math.abs(t.x - this.pet.x) > 420) { this.petT = 0.3; return; }
+    this.petT = cfg.every; this.petBusy = true;
+    const dir = t.x >= this.pet.x ? 1 : -1;
+    this.pet.setFlipX(dir < 0);
+    this.tweens.add({ targets: this.pet, x: t.x - dir * 60, y: cfg.fly ? t.y - 150 * t.base : t.y, duration: 120, ease: 'Quad.in', onComplete: () => {
+      if (t.state === 'walk') {
+        const dmg = this.atk * cfg.pct;
+        if (cfg.aoe) {
+          this.fx('circle_05', this.pet!.x, this.pet!.y - 40, { tint: 0x9fe8ff, from: 0.2, to: (cfg.aoe * 2) / 256, dur: 300 });
+          this.pax.filter((q) => q.state === 'walk' && Math.abs(q.x - this.pet!.x) < cfg.aoe && Math.abs(q.y - t.y) < 90).forEach((q) => this.hurt(q, Math.sign(q.x - this.pet!.x) || dir, dmg, 0.8, false));
+          sfx.bonk();
+        } else { this.hurt(t, dir, dmg, 0.8, false); sfx.punch(0.5); }
+      }
+      this.tweens.add({ targets: this.pet, scaleX: this.pet!.scaleX * 1.15, yoyo: true, duration: 60, onComplete: () => { this.petBusy = false; } });
+    } });
+  }
   tornFront!: Phaser.GameObjects.Graphics;
 
   popup(x: number, y: number, text: string, color: string, size: number) {
@@ -931,6 +968,7 @@ export class Game extends Phaser.Scene {
     this.stepRoute(dt);
     this.stepPax(dt);
     this.reflex(dt);
+    this.stepPet(dt);
     this.renderScene(dt, raw);
 
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
