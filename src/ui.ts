@@ -24,6 +24,7 @@ export class UI extends Phaser.Scene {
   augRow!: Phaser.GameObjects.Container;
   goldT!: Phaser.GameObjects.Text;
   goldN = 0;
+  modeOn = false;
   lvT!: Phaser.GameObjects.Text;
   xpBar!: Phaser.GameObjects.Graphics;
   comboDmg!: Phaser.GameObjects.Text;
@@ -48,7 +49,7 @@ export class UI extends Phaser.Scene {
 
   create() {
     baseCam(this);
-    this.dots = []; this.names = []; this.comboN = 0; this.goldN = 0; this.shownScore = 0; this.targetScore = 0;
+    this.dots = []; this.names = []; this.comboN = 0; this.goldN = 0; this.modeOn = false; this.shownScore = 0; this.targetScore = 0;
     // HUD 띠: 카메라가 줌/이동해도 게임 화면이 비치지 않게
     this.add.rectangle(0, 0, W, 244, 0x161922).setOrigin(0);
     this.add.rectangle(0, 240, W, 4, 0x2fb24a).setOrigin(0);
@@ -99,6 +100,7 @@ export class UI extends Phaser.Scene {
     on('station', this.onStation);
     on('bigtext', this.bigText);
     on('aug', this.drawAugs);
+    on('modeinfo', (t: string) => { this.modeOn = true; this.lapT.setText(t); });
     // 레벨 + 경험치 바 (골드 옆)
     this.lvT = this.add.text(206, 284, '', { fontFamily: DISPLAY, fontSize: '26px', color: '#7be36a', stroke: '#1d1a24', strokeThickness: 6 }).setOrigin(0, 0.5);
     this.xpBar = this.add.graphics();
@@ -144,7 +146,7 @@ export class UI extends Phaser.Scene {
     if (ws !== this.winStart) {
       this.winStart = ws;
       const st = stationAt(h.station);
-      this.lapT.setText(st.lap ? `${st.lap + 1}바퀴 · ${h.station}역 통과` : `${h.station}역 통과`);
+      if (!this.modeOn) this.lapT.setText(st.lap ? `${st.lap + 1}바퀴 · ${h.station}역 통과` : `${h.station}역 통과`);
     }
     this.dots.forEach((d, j) => {
       const i = ws + j, s = stationAt(i);

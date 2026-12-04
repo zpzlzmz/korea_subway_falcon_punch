@@ -22,8 +22,8 @@ export function bossIndex(n: number) {
   const i = n % LOOP.length, lap = Math.floor(n / LOOP.length);
   return lap * BOSSES_PER_LAP + LOOP.slice(0, i).filter((s) => s[1] === 'b').length;
 }
-// 난이도: 처음 7역은 기존 곡선, 그 뒤로 역마다 4%씩 (최대 2.2배)
-export const diffAt = (n: number) => Math.min(2.2, 1 + Math.max(0, n - 7) * 0.04);
+// 난이도: 4역부터 승객 수·속도가 역마다 6%씩 (최대 2.5배)
+export const diffAt = (n: number) => Math.min(2.5, 1 + Math.max(0, n - 3) * 0.06);
 
 export const C = {
   // 역 하나 ≈ 20초 (달리는 구간 + 정차). 보스가 살아 있으면 정차가 끝나지 않는다
@@ -31,16 +31,16 @@ export const C = {
   doorSeconds: 8,
   bossDoorSeconds: 9,
   finalHoldSeconds: 3,
-  normalBoard: [6, 10],
-  bossBoard: [14, 24],
+  normalBoard: [8, 14],
+  bossBoard: [16, 28],
   bossSpawnGap: 0.09,
-  rideSpawnGap: 1.05,
+  rideSpawnGap: 0.8,
   walkSpeed: [130, 250],
   bossSpeedBoost: 1.35,
   zoneHalf: 96,
-  squeezePerSec: 15,
+  squeezePerSec: 7,
   squeezeQueueBonus: 0.18,
-  squeezeRecover: 9,
+  squeezeRecover: 12,
   baseScore: 10,
   comboBonus: 2,
   comboTimeout: 3,
@@ -48,7 +48,7 @@ export const C = {
   fullCharge: 0.7,
   chargeMin: 0.15,
   shockRadius: [110, 250],
-  specialPerHit: 6,
+  specialPerHit: 2, // 필살 게이지: 날려버릴 때마다 (때릴 때는 0.5)
   whirlPullRadius: 380,
   whirlHitRadius: 120,
   whirlSeconds: 1.7,

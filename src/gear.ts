@@ -54,9 +54,9 @@ export const items = () => gs().items;
 export const equipped = (slot: Slot) => gs().items.find((i) => i.id === gs().eq[slot]);
 export const isEquipped = (it: Item) => gs().eq[it.slot] === it.id;
 
-export function openBox(): Item | null {
-  if (save.gold < BOX_COST) return null;
-  save.gold -= BOX_COST;
+export function openBox(free = false): Item | null {
+  if (!free && save.gold < BOX_COST) return null;
+  if (!free) save.gold -= BOX_COST;
   const total = RAR.reduce((a, r) => a + r.weight, 0);
   let roll = Math.random() * total, rar = 0;
   for (; rar < RAR.length - 1; rar++) { roll -= RAR[rar].weight; if (roll < 0) break; }

@@ -127,3 +127,14 @@ export function costumeTap(id: string): 'on' | 'off' | 'buy' | 'gold' {
   save.gold -= c.cost; st.cos.push(id); st.cosSel[c.char] = id; persist();
   return 'buy';
 }
+
+// 특별 던전: 하루 3번씩
+export type Mode = 'normal' | 'gold' | 'boss';
+export const DUN_PER_DAY = 3;
+function ds() {
+  const s = save as any, today = new Date().toDateString();
+  if (!s.dun || s.dun.date !== today) s.dun = { date: today, gold: 0, boss: 0 };
+  return s.dun as { date: string; gold: number; boss: number };
+}
+export const dunLeft = (m: 'gold' | 'boss') => DUN_PER_DAY - ds()[m];
+export function useDun(m: 'gold' | 'boss') { if (dunLeft(m) <= 0) return false; ds()[m]++; persist(); return true; }

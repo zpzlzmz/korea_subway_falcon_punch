@@ -3,8 +3,8 @@ import { RES, baseCam } from './res';
 import { C, stationAt, bossIndex, diffAt, LOOP_LEN } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
 import { FAMS, emptyLevels, type Fam, type Levels } from './augment';
-import { gearAtk, gearArmor, gearCrit, gearGold } from './gear';
-import { lvl, save, persist, STAT, addRecord, hk, curChar, addXp, lvAtk, lvGold, xpState, xpNeed, curPet, curCostume } from './meta';
+import { gearAtk, gearArmor, gearCrit, gearGold, openBox, RAR, itemName } from './gear';
+import { lvl, save, persist, STAT, addRecord, hk, curChar, addXp, lvAtk, lvGold, xpState, xpNeed, curPet, curCostume, bestPassed, type Mode } from './meta';
 import { sfx, unlockAudio, vibrate } from './sfx';
 
 const P_SCALE = 0.35; // 스프라이트(512px) → 월드
@@ -16,10 +16,11 @@ export const DISPLAY = '"Black Han Sans", "Noto Sans KR", sans-serif';
 
 type PState = 'walk' | 'orbit' | 'hit' | 'fly' | 'splat' | 'gone';
 interface Pax {
+  whirlHit?: boolean;
   img: Phaser.GameObjects.Image;
   tk: string; chief: number; hp: number; maxHp: number; stun: number; x: number; y: number; vx: number; vy: number; rot: number; vrot: number;
   base: number; state: PState; facing: 1 | -1; pressing: boolean; t: number; pending?: { vx: number; vy: number; vrot: number }; bounced: boolean; seed: number;
-  oa: number; orr: number; oh: number; ohMax: number; gy?: number;
+  oa: number; orr: number; oh: number; ohMax: number; gy?: number; hitN?: number; lastHit?: number;
 }
 
 export interface Stats { hits: number; misses: number; maxCombo: number; bestMulti: number }
@@ -46,6 +47,8 @@ export class Game extends Phaser.Scene {
   reflexT = 0;
   get shockMul() { return [1, 1.25, 1.5, 1.9][this.lv.wave] * (1 + (curChar().perk.shock ?? 0)); }
   get chargeSpeed() { return this.lv.wave >= 2 ? 1.5 : 1; }
+  // 회오리 피해: 공격력 10배 (초진화 단계에 따라 더 세짐)
+  get whirlDmg() { return this.atk * [10, 12, 14, 18][this.lv.whirl]; }
   get specialMul() { return [1, 1.5, 2, 2][this.lv.whirl] * (1 + (curChar().perk.special ?? 0) + (curCostume()?.special ?? 0)); }
   get whirlSecs() { return C.whirlSeconds + [0, 0, 0.6, 1.2][this.lv.whirl]; }
   get squeezeMul() { return [1, 0.75, 0.6, 0.55][this.lv.guard] * STAT.grit(lvl('grit')) * gearArmor(); }
@@ -56,8 +59,8 @@ export class Game extends Phaser.Scene {
   get atk() { return 10 * STAT.powerDmg(lvl('power')) * gearAtk() * lvAtk() * this.comboMul; }
   // 콤보 보너스: 콤보 1당 +2%, 50콤보에서 최대 +100%
   get comboMul() { return 1 + Math.min(1, this.combo * 0.02); }
-  mobHp() { return 35 * Math.pow(1.1, this.station); }
-  killGold() { return 1 + this.station * 0.15; }
+  mobHp() { return 35 * Math.pow(1.2, this.station) * (this.mode === 'gold' ? 0.5 : 1); }
+  killGold() { return (1 + this.station * 0.15) * (this.mode === 'gold' ? 3 : 1); }
   xpF = 0;
   gainXp(n: number) {
     this.xpF += n;
@@ -123,7 +126,14 @@ export class Game extends Phaser.Scene {
 
   constructor() { super('game'); }
 
-  init() {
+  mode: Mode = 'normal';
+  modeT = 0;
+  modeEnd = 0;
+  rushKills = 0;
+  rushT = 0;
+  init(d?: { mode?: Mode }) {
+    this.mode = d?.mode ?? 'normal';
+    this.modeT = this.mode === 'boss' ? 90 : 45; this.modeEnd = performance.now() + this.modeT * 1000; this.rushKills = 0; this.rushT = 1.2;
     Object.assign(this, {
       pax: [], heroPose: 'idle', heroPoseT: 0, heroDir: 1, heroLunge: 0, heroX: W / 2, heroY: FLOOR, heroReturnT: 0, lv: emptyLevels(), reflexT: 0, gold: 0, goldF: 0, xpF: 0, petT: 1, petBusy: false, hitstop: 0, slow: 1, slowT: 0, time_: 0,
       station: 0, phase: 'ride', phaseT: C.rideSeconds, toBoard: 0, spawnT: 0.8, doorOpen: 0,
@@ -136,6 +146,7 @@ export class Game extends Phaser.Scene {
   create() {
     baseCam(this);
     addBg(this);
+    if (this.mode !== 'normal') this.station = Math.max(0, bestPassed() - (this.mode === 'gold' ? 3 : 2));
     this.buildWindows();
     // 문 (양끝)
     [0, W].forEach((x, i) => {
@@ -300,7 +311,7 @@ export class Game extends Phaser.Scene {
     this.stats.bestMulti = Math.max(this.stats.bestMulti, n);
     const g = Math.round((C.baseScore * n + (this.combo - 1) * C.comboBonus) * mul * (1 + (n - 1) * 0.15));
     this.score += g;
-    if (this.whirlPhase === 'none') this.special = Math.min(100, this.special + C.specialPerHit * n * this.specialMul);
+    if (this.whirlPhase === 'none') this.special = Math.min(100, this.special + 0.25 * n * this.specialMul);
     return g;
   }
 
@@ -319,8 +330,11 @@ export class Game extends Phaser.Scene {
     p.hp -= dmg;
     this.dmgNum(p, dmg, crit);
     if (p.hp <= 0.001) return this.impact(p, dir, power, sound);
-    p.stun = 0.3;
-    p.x = Phaser.Math.Clamp(p.x + dir * 42, 30, W - 30);
+    // 경직은 짧게, 연속으로 맞으면 버티면서 밀고 들어온다(경직 연타로 무한히 묶이지 않게)
+    p.hitN = (p.t - (p.lastHit ?? -9) < 1.2 ? (p.hitN ?? 0) : 0) + 1; p.lastHit = p.t;
+    const armored = p.hitN > 3;
+    p.stun = armored ? 0 : 0.12;
+    p.x = Phaser.Math.Clamp(p.x + dir * (armored ? 6 : 22), 30, W - 30);
     p.img.setTexture(`${p.tk}_hit`).setTintFill(0xffffff);
     this.time.delayedCall(70, () => p.img.active && p.img.clearTint());
     const hx = p.x - dir * 30 * p.base, hy = p.y - 130 * p.base;
@@ -331,6 +345,7 @@ export class Game extends Phaser.Scene {
   }
 
   impact(p: Pax, dir: number, power: number, sound = true) {
+    if (p.chief < 0 && this.whirlPhase === 'none') this.special = Math.min(100, this.special + C.specialPerHit * this.specialMul);
     if (p.chief < 0) { this.addGold(this.killGold()); this.gainXp(1 + this.station * 0.2); }
     // 맞는 순간: 하얗게 번쩍 + 찌그러짐 → 히트스톱 동안 유지 → 날아감
     p.state = 'hit'; p.pressing = false; p.t = 0;
@@ -695,6 +710,12 @@ export class Game extends Phaser.Scene {
         continue;
       }
       if (Math.abs(p.x - cx) < 150) {
+        // 회오리 한 방으로 못 쓰러뜨리는 튼튼한 승객은 맞고 튕겨 나간다(필살기가 무한 리셋이 되지 않게)
+        if (p.hp > this.whirlDmg) {
+          if (!p.whirlHit) { p.whirlHit = true; this.hurt(p, d >= 0 ? 1 : -1, this.whirlDmg, 1, caught < 2); }
+          p.x = cx + (d >= 0 ? 1 : -1) * 260;
+          continue;
+        }
         p.state = 'orbit'; p.oa = d >= 0 ? 0.2 : Math.PI - 0.2; p.orr = Math.abs(d); p.oh = 20; p.ohMax = rand(260, 600);
         const hx = p.x, hy = p.y - 150 * p.base;
         this.sparks.explode(8, hx, hy);
@@ -747,8 +768,8 @@ export class Game extends Phaser.Scene {
       const dir = Math.cos(a) >= 0 ? 1 : -1;
       p.pending = { vx: Math.cos(a) * rand(1500, 2200) + dir * 300, vy: -rand(500, 1300), vrot: dir * rand(900, 1600) };
     });
-    rest.forEach((p, i) => p.chief >= 0 ? this.bossHit(p, p.x >= W / 2 ? 1 : -1, this.atk * 4) : this.impact(p, p.x >= W / 2 ? 1 : -1, 1.5, i < 2));
-    const n = orbit.length + rest.length;
+    rest.forEach((p, i) => { const dir = p.x >= W / 2 ? 1 : -1; if (p.chief >= 0) this.bossHit(p, dir, this.atk * 4); else if (p.whirlHit) p.whirlHit = false; else this.hurt(p, dir, this.whirlDmg, 1.5, i < 2); });
+    const n = orbit.length + rest.filter((p) => p.hp <= 0.001 || p.state !== "walk").length;
     if (n) { const sp = this.special; this.award(n, 2.5); this.special = sp; } // 필살 게이지는 회오리로 다시 차지 않게
     if (this.lv.whirl >= 3) this.special = Math.max(this.special, 50); // 태풍: 절반 바로 충전
     this.hitstop = 0.14;
@@ -833,7 +854,7 @@ export class Game extends Phaser.Scene {
     const facing: 1 | -1 = fromLeft ? 1 : -1;
     const tk = `b${n}`;
     const img = this.add.image(x, y, `${tk}_walkA`).setScale(P_SCALE * base * facing, P_SCALE * base);
-    const hp = this.mobHp() * cfg.hp * (n === 2 ? 1 : 1 + 0.15 * Math.floor(bossIndex(this.station) / 2));
+    const hp = this.mobHp() * cfg.hp * (n === 2 ? 1 : 1 + 0.15 * Math.floor(bossIndex(this.station) / 2)) * (1 + 0.5 * this.rushKills);
     this.pax.push({ img, tk, chief: n, hp, maxHp: hp, stun: 0, x, y, vx: fromLeft ? cfg.speed : -cfg.speed, vy: 0, rot: 0, vrot: 0, base, state: 'walk', facing, pressing: false, t: 0, bounced: false, seed: Math.random() * 10, oa: 0, orr: 0, oh: 0, ohMax: 0 });
     this.game.events.emit('chief', cfg.name, n);
     this.cameras.main.shake(300, 0.008);
@@ -878,10 +899,15 @@ export class Game extends Phaser.Scene {
     sfx.boom(); this.time.delayedCall(120, () => sfx.boom());
     vibrate([80, 40, 160]);
     this.score += cfg.bonus;
-    this.addGold((cfg.bonus / 10) * (1 + this.station * 0.1));
+    this.addGold((cfg.bonus / 10) * (1 + this.station * 0.1) * (this.mode === 'boss' ? 0.3 : 1));
     this.gainXp(cfg.bonus / 20 * (1 + this.station * 0.1));
     this.special = Math.min(100, this.special + 40);
     this.game.events.emit('bigtext', 'K.O.!', `${cfg.name} 격파 +${cfg.bonus}`, '#ff3b2f');
+    if (this.mode === 'boss') {
+      this.rushKills++;
+      const it = openBox(true);
+      if (it) this.time.delayedCall(900, () => this.game.events.emit('bigtext', '장비 상자!', `${RAR[it.rar].name} ${itemName(it)}`, '#' + RAR[it.rar].color.toString(16).padStart(6, '0')));
+    }
   }
 
   openDoors() {
@@ -903,6 +929,8 @@ export class Game extends Phaser.Scene {
   update(_: number, deltaMs: number) {
     const raw = Math.min(deltaMs / 1000, 0.05);
     if (this.over) return;
+    // 던전 제한 시간은 실제 시간으로 (히트스톱·슬로모에 늘어나지 않게)
+    if (this.mode !== 'normal') { this.modeT = (this.modeEnd - performance.now()) / 1000; if (this.modeT <= 0) { this.finish('arrived'); return; } }
     // 충전은 실시간
     if (this.pressing) {
       this.holdT += raw;
@@ -977,13 +1005,41 @@ export class Game extends Phaser.Scene {
     if (this.squeeze >= 100) this.finish('squeezed');
   }
 
+  // 월급날 특급: 45초 동안 쏟아지는 승객, 골드 5배, 끼여도 안 죽음
+  stepGold(dt: number) {
+    this.doorOpen = Math.min(1, this.doorOpen + dt * 4);
+    this.spawnT -= dt;
+    if (this.spawnT <= 0) { this.spawn(false); this.spawnT = rand(0.22, 0.4); }
+    this.squeeze = Math.min(this.squeeze, 90);
+    this.game.events.emit('modeinfo', `월급날 특급 · ${Math.ceil(Math.max(0, this.modeT))}초`);
+  }
+
+  // 퇴근길 보스 러시: 보스가 끝없이, 잡을 때마다 장비 상자
+  stepBoss(dt: number) {
+    this.doorOpen = Math.min(1, this.doorOpen + dt * 4);
+    this.spawnT -= dt;
+    if (this.spawnT <= 0) { this.spawn(false); this.spawnT = rand(1.0, 1.6); }
+    if (!this.chiefAlive()) {
+      this.rushT -= dt;
+      if (this.rushT <= 0) { this.rushT = 1.6; this.spawnChief(this.rushKills % 2); }
+    }
+    this.game.events.emit('modeinfo', `보스 러시 · ${this.rushKills}마리 · ${Math.ceil(Math.max(0, this.modeT))}초`);
+  }
+
   stepRoute(dt: number) {
+    if (this.mode === 'gold') return this.stepGold(dt);
+    if (this.mode === 'boss') return this.stepBoss(dt);
     this.phaseT -= dt;
     const st = stationAt(this.station);
     if (this.phase === 'ride') {
       this.doorOpen = Math.max(0, this.doorOpen - dt * 3);
       this.spawnT -= dt;
-      if (this.spawnT <= 0) { this.spawn(false); this.spawnT = (C.rideSpawnGap * rand(0.7, 1.3)) / diffAt(this.station); }
+      if (this.spawnT <= 0) {
+        // 무리 지어 탄다: 역이 갈수록 한 번에 여러 명
+        const n = 1 + (Math.random() < Math.min(0.6, this.station * 0.06) ? 1 : 0) + (Math.random() < Math.min(0.3, this.station * 0.02) ? 1 : 0);
+        for (let i = 0; i < n; i++) this.spawn(false);
+        this.spawnT = (C.rideSpawnGap * rand(0.7, 1.3) * n) / diffAt(this.station);
+      }
       if (this.phaseT <= 0) this.openDoors();
     } else {
       this.doorOpen = Math.min(1, this.doorOpen + dt * 4);
@@ -998,7 +1054,8 @@ export class Game extends Phaser.Scene {
         this.drawWindows('ride');
         this.game.events.emit('station', this.stationInfo(false));
         if (this.station % LOOP_LEN === 0) this.time.delayedCall(200, () => this.game.events.emit('bigtext', `${this.station / LOOP_LEN + 1}바퀴째!`, '승객이 더 거칠어집니다', '#ff7a2c'));
-        this.time.delayedCall(450, () => !this.over && this.offerAugment());
+        // 증강은 2역마다: 12장이 한 바퀴(23역)에 걸쳐 나오게 해서 중반에 다 차버리지 않게
+        if (this.station % 2 === 0) this.time.delayedCall(450, () => !this.over && this.mode === 'normal' && this.offerAugment());
       }
     }
   }
@@ -1176,11 +1233,11 @@ export class Game extends Phaser.Scene {
     }
     if (reason === 'arrived') this.addGold(100);
     save.gold += this.gold; persist(); // 경험치는 얻을 때마다 이미 반영됨
-    const rec = addRecord(this.score, this.station);
+    const rec = this.mode === 'normal' ? addRecord(this.score, this.station) : undefined;
     this.game.events.emit('finish', reason);
     this.time.delayedCall(1300, () => {
       this.scene.stop('ui');
-      this.scene.start('result', { score: this.score, reason, station: stationAt(this.station).name, stats: this.stats, gold: this.gold, passed: this.station, rec });
+      this.scene.start('result', { score: this.score, reason, station: stationAt(this.station).name, stats: this.stats, gold: this.gold, passed: this.station, rec, mode: this.mode, rush: this.rushKills });
     });
   }
 }
