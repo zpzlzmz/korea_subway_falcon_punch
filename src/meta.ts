@@ -79,3 +79,17 @@ export function buyChar(id: string) {
   return true;
 }
 export function selectChar(id: string) { if (save.chars.includes(id)) { save.sel = id; persist(); } }
+
+// 경험치와 레벨: 영구. 레벨당 공격력 +3%, 골드 +1%
+export const xpNeed = (lv: number) => Math.round(25 * Math.pow(1.18, lv - 1));
+export function xpState() { const s = save as any; if (!s.lv) { s.lv = 1; s.xp = 0; } return s as { lv: number; xp: number }; }
+export const lvAtk = () => 1 + (xpState().lv - 1) * 0.03;
+export const lvGold = () => 1 + (xpState().lv - 1) * 0.01;
+// 경험치를 더하고, 오른 레벨 수를 돌려준다
+export function addXp(n: number) {
+  const st = xpState();
+  st.xp += n;
+  let ups = 0;
+  while (st.xp >= xpNeed(st.lv)) { st.xp -= xpNeed(st.lv); st.lv++; ups++; }
+  return ups;
+}

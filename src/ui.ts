@@ -4,7 +4,7 @@ import { stationAt } from './config';
 import { W, H, FLOOR } from './bg';
 import { DISPLAY, Game } from './game';
 import { FAMS, type Fam, type Levels } from './augment';
-import { hk } from './meta';
+import { hk, xpState, xpNeed } from './meta';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 
@@ -24,6 +24,8 @@ export class UI extends Phaser.Scene {
   augRow!: Phaser.GameObjects.Container;
   goldT!: Phaser.GameObjects.Text;
   goldN = 0;
+  lvT!: Phaser.GameObjects.Text;
+  xpBar!: Phaser.GameObjects.Graphics;
   comboDmg!: Phaser.GameObjects.Text;
   winStart = -1;
   lapT!: Phaser.GameObjects.Text;
@@ -97,6 +99,15 @@ export class UI extends Phaser.Scene {
     on('station', this.onStation);
     on('bigtext', this.bigText);
     on('aug', this.drawAugs);
+    // 레벨 + 경험치 바 (골드 옆)
+    this.lvT = this.add.text(206, 284, '', { fontFamily: DISPLAY, fontSize: '26px', color: '#7be36a', stroke: '#1d1a24', strokeThickness: 6 }).setOrigin(0, 0.5);
+    this.xpBar = this.add.graphics();
+    const drawXp = (lv: number, r: number) => {
+      this.lvT.setText(`Lv ${lv}`);
+      this.xpBar.clear().fillStyle(0x0b0d14, 0.85).fillRoundedRect(290, 278, 150, 12, 6).fillStyle(0x7be36a, 1).fillRoundedRect(290, 278, Math.max(4, 150 * r), 12, 6);
+    };
+    drawXp(xpState().lv, xpState().xp / xpNeed(xpState().lv));
+    on('xp', drawXp);
     this.augRow = this.add.container(0, 0);
     // 이번 판 골드
     this.add.circle(52, 284, 22, 0xf5c542).setStrokeStyle(4, 0x1d1a24);

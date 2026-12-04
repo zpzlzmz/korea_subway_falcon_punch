@@ -4,7 +4,7 @@ import { W, H, addBg } from './bg';
 import { DISPLAY } from './game';
 import { unlockAudio, sfx } from './sfx';
 import { RAR, SLOT_NAME, MAX_LV, BOX_COST, items, equipped, isEquipped, openBox, equip, sell, sellPrice, enhance, enhanceCost, enhanceRate, statText, itemName, type Item, type Slot } from './gear';
-import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, CHARS, buyChar, selectChar, type UpKey } from './meta';
+import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, xpState, CHARS, buyChar, selectChar, type UpKey } from './meta';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 
@@ -63,7 +63,7 @@ export class Title extends Phaser.Scene {
     button(this, W / 2 - 225, H - 82, '캐릭터', () => this.scene.start('chars'), 260, 0x7a4fd6, false).setScale(0.7);
     button(this, W / 2, H - 82, '장비', () => this.scene.start('gear'), 260, 0xc2453c, false).setScale(0.7);
     button(this, W / 2 + 225, H - 82, '업그레이드', () => this.scene.start('shop'), 260, 0x2f6fd6, false).setScale(0.7);
-    const gt = this.add.text(W - 24, 24, `G ${save.gold}`, { fontFamily: DISPLAY, fontSize: '36px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(1, 0);
+    const gt = this.add.text(W - 24, 24, `Lv ${xpState().lv}   G ${save.gold}`, { fontFamily: DISPLAY, fontSize: '36px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(1, 0);
     gt.setDepth(10);
   }
 }

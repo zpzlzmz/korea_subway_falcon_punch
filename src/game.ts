@@ -4,7 +4,7 @@ import { C, stationAt, bossIndex, diffAt, LOOP_LEN } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
 import { FAMS, emptyLevels, type Fam, type Levels } from './augment';
 import { gearAtk, gearArmor, gearCrit, gearGold } from './gear';
-import { lvl, save, persist, STAT, addRecord, hk, curChar } from './meta';
+import { lvl, save, persist, STAT, addRecord, hk, curChar, addXp, lvAtk, lvGold, xpState, xpNeed } from './meta';
 import { sfx, unlockAudio, vibrate } from './sfx';
 
 const P_SCALE = 0.35; // 스프라이트(512px) → 월드
@@ -53,12 +53,26 @@ export class Game extends Phaser.Scene {
   gold = 0;
   goldF = 0;
   // 숫자 전투: 공격력은 업그레이드·캐릭터(·장비)로 오르고, 적 체력은 역마다 복리로 불어난다 → 벽
-  get atk() { return 10 * STAT.powerDmg(lvl('power')) * gearAtk() * this.comboMul; }
+  get atk() { return 10 * STAT.powerDmg(lvl('power')) * gearAtk() * lvAtk() * this.comboMul; }
   // 콤보 보너스: 콤보 1당 +2%, 50콤보에서 최대 +100%
   get comboMul() { return 1 + Math.min(1, this.combo * 0.02); }
   mobHp() { return 35 * Math.pow(1.1, this.station); }
   killGold() { return 1 + this.station * 0.15; }
-  addGold(n: number) { this.goldF += n * STAT.greed(lvl('greed')) * gearGold(); const w = Math.floor(this.goldF); this.goldF -= w; this.gold += w; }
+  xpF = 0;
+  gainXp(n: number) {
+    this.xpF += n;
+    const w = Math.floor(this.xpF); if (!w) return;
+    this.xpF -= w;
+    const ups = addXp(w);
+    if (ups) {
+      persist();
+      this.game.events.emit('bigtext', `레벨 업! Lv ${xpState().lv}`, '공격력 +3%', '#7be36a');
+      this.fx('light_02', this.hero.x, this.heroY - 150, { tint: 0x7be36a, from: 0.5, to: 3, dur: 600 });
+      sfx.combo(3);
+    }
+    this.game.events.emit('xp', xpState().lv, xpState().xp / xpNeed(xpState().lv));
+  }
+  addGold(n: number) { this.goldF += n * STAT.greed(lvl('greed')) * gearGold() * lvGold(); const w = Math.floor(this.goldF); this.goldF -= w; this.gold += w; }
   get recoverMul() { return this.lv.guard >= 2 ? 1.5 : 1; }
   keys?: Record<string, Phaser.Input.Keyboard.Key>;
   // 시간
@@ -111,7 +125,7 @@ export class Game extends Phaser.Scene {
 
   init() {
     Object.assign(this, {
-      pax: [], heroPose: 'idle', heroPoseT: 0, heroDir: 1, heroLunge: 0, heroX: W / 2, heroY: FLOOR, heroReturnT: 0, lv: emptyLevels(), reflexT: 0, gold: 0, goldF: 0, hitstop: 0, slow: 1, slowT: 0, time_: 0,
+      pax: [], heroPose: 'idle', heroPoseT: 0, heroDir: 1, heroLunge: 0, heroX: W / 2, heroY: FLOOR, heroReturnT: 0, lv: emptyLevels(), reflexT: 0, gold: 0, goldF: 0, xpF: 0, hitstop: 0, slow: 1, slowT: 0, time_: 0,
       station: 0, phase: 'ride', phaseT: C.rideSeconds, toBoard: 0, spawnT: 0.8, doorOpen: 0,
       pressing: false, holdT: 0, charge: 0, pressHit: false, chargeTick: 0, whirlT: 0, whirlPhase: 'none', ghostT: 0, whooshT: 0,
       score: 0, combo: 0, comboT: 0, squeeze: 0, special: 0, stats: { hits: 0, misses: 0, maxCombo: 0, bestMulti: 0 }, over: false,
@@ -314,7 +328,7 @@ export class Game extends Phaser.Scene {
   }
 
   impact(p: Pax, dir: number, power: number, sound = true) {
-    if (p.chief < 0) this.addGold(this.killGold());
+    if (p.chief < 0) { this.addGold(this.killGold()); this.gainXp(1 + this.station * 0.2); }
     // 맞는 순간: 하얗게 번쩍 + 찌그러짐 → 히트스톱 동안 유지 → 날아감
     p.state = 'hit'; p.pressing = false; p.t = 0;
     p.img.setTexture(`${p.tk}_hit`).setTintFill(0xffffff);
@@ -828,6 +842,7 @@ export class Game extends Phaser.Scene {
     vibrate([80, 40, 160]);
     this.score += cfg.bonus;
     this.addGold((cfg.bonus / 10) * (1 + this.station * 0.1));
+    this.gainXp(cfg.bonus / 20 * (1 + this.station * 0.1));
     this.special = Math.min(100, this.special + 40);
     this.game.events.emit('bigtext', 'K.O.!', `${cfg.name} 격파 +${cfg.bonus}`, '#ff3b2f');
   }
@@ -1122,7 +1137,7 @@ export class Game extends Phaser.Scene {
       this.hero.setTexture(hk('charge')).setTint(0xff8888);
     }
     if (reason === 'arrived') this.addGold(100);
-    save.gold += this.gold; persist();
+    save.gold += this.gold; persist(); // 경험치는 얻을 때마다 이미 반영됨
     const rec = addRecord(this.score, this.station);
     this.game.events.emit('finish', reason);
     this.time.delayedCall(1300, () => {
