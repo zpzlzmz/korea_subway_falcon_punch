@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { RES, baseCam } from './res';
-import { W, H } from './bg';
+import { W, H, addBg } from './bg';
 import { DISPLAY } from './game';
 import { unlockAudio, sfx } from './sfx';
 
@@ -22,15 +22,15 @@ export class Title extends Phaser.Scene {
   constructor() { super('title'); }
   create() {
     baseCam(this);
-    this.add.image(0, 0, 'bg').setOrigin(0);
+    addBg(this);
     this.add.rectangle(W / 2, H / 2, W, H, 0x101425, 0.55);
     // 포스터 구도: 주인공 크게, 날아가는 승객
-    const hero = this.add.image(W / 2 + 40, H - 380, 'h_punch').setOrigin(0.5, 0.9).setScale(1.25);
+    const hero = this.add.image(W / 2 + 40, H - 380, 'h_punch').setScale(0.75);
     this.tweens.add({ targets: hero, y: H - 390, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.inOut' });
     const flyers = [[150, 640, 3, -30], [600, 560, 0, 40], [120, 900, 2, -70], [620, 860, 4, 60]] as const;
     flyers.forEach(([x, y0, look, a], i) => {
       const y = y0 + (H - 1280) * 0.6;
-      const p = this.add.image(x, y, `p${look}_fly`).setScale(0.8 * (i % 2 ? 1 : -1), 0.8).setAngle(a);
+      const p = this.add.image(x, y, `p${look}_fly`).setScale(0.48 * (i % 2 ? 1 : -1), 0.48).setAngle(a);
       this.tweens.add({ targets: p, angle: a + (i % 2 ? 20 : -20), y: y - 14, yoyo: true, repeat: -1, duration: 600 + i * 120, ease: 'Sine.inOut' });
     });
     this.add.image(W / 2 + 150, H - 580, 'spark').setScale(0.9).setAlpha(0.95);
@@ -46,7 +46,7 @@ export class Result extends Phaser.Scene {
   constructor() { super('result'); }
   create(d: { score: number; reason: 'arrived' | 'squeezed'; station: string; stats: { hits: number; misses: number; maxCombo: number; bestMulti: number } }) {
     baseCam(this);
-    this.add.image(0, 0, 'bg').setOrigin(0);
+    addBg(this);
     this.add.rectangle(W / 2, H / 2, W, H, 0x0d1020, 0.86);
     const win = d.reason === 'arrived';
     const top = Math.max(110, (H - 1180) / 2 + 110);
@@ -93,7 +93,7 @@ export class Result extends Phaser.Scene {
       const val = this.add.text(x + 22, y + 52, v, { fontFamily: DISPLAY, fontSize: '56px', color: '#1d1a24' });
       [lab, val].forEach((t) => { t.setAlpha(0); this.tweens.add({ targets: t, alpha: 1, delay: 300 + i * 120, duration: 200 }); });
     });
-    const hero = this.add.image(W / 2, H - 196, win ? 'h_finish' : 'h_charge').setOrigin(0.5, 0.92).setScale(0.55);
+    const hero = this.add.image(W / 2, H - 196, win ? 'h_finish' : 'h_charge').setScale(0.34);
     if (!win) hero.setTint(0xffb0b0);
     this.tweens.add({ targets: hero, y: H - 204, yoyo: true, repeat: -1, duration: 500, ease: 'Sine.inOut' });
     button(this, W / 2, H - 130, '다시 출근하기', () => this.scene.start('game'));

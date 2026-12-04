@@ -1,7 +1,20 @@
 import Phaser from 'phaser';
-import { LOOKS, P_POSES, H_POSES, passengerSVG, heroSVG, sparkSVG, dotSVG, ringSVG, streakSVG, starSVG, arcSVG, paperSVG } from './art';
-import { bgSVG, strapSVG, doorSVG } from './bg';
+import { sparkSVG, dotSVG, ringSVG, streakSVG, starSVG, arcSVG, paperSVG } from './art';
+import { strapSVG, doorSVG } from './bg';
 import { RES, baseCam } from './res';
+import META from './sprites.json';
+
+// AI 생성 스프라이트(크로마키로 배경 제거한 webp). 빌드 때 base64로 번들에 들어간다.
+const SPRITES = import.meta.glob('./sprites/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
+const META_: Record<string, { ox: number; oy: number }> = META as any;
+// 텍스처를 바꿀 때마다 그 스프라이트의 발 위치를 기준점으로 맞춘다
+const origSetTexture = Phaser.GameObjects.Image.prototype.setTexture;
+Phaser.GameObjects.Image.prototype.setTexture = function (this: Phaser.GameObjects.Image, key: any, frame?: any) {
+  origSetTexture.call(this, key, frame);
+  const m = META_[key as string];
+  if (m) this.setOrigin(m.ox, m.oy);
+  return this;
+};
 
 // SVG를 화면 해상도에 맞게 크게 래스터라이즈한 뒤, 프레임 크기는 원래 논리 크기로 되돌린다(GL 텍스처는 고해상도, 프레임은 논리 크기).
 function upscale(svg: string, f: number) {
@@ -17,10 +30,8 @@ function upscale(svg: string, f: number) {
 
 const svgs = (): Record<string, string> => {
   const out: Record<string, string> = {};
-  LOOKS.forEach((_, i) => P_POSES.forEach((p) => (out[`p${i}_${p}`] = passengerSVG(i, p))));
-  H_POSES.forEach((p) => (out[`h_${p}`] = heroSVG(p)));
   Object.assign(out, {
-    bg: bgSVG(), strap: strapSVG(), door: doorSVG(), spark: sparkSVG(), ring: ringSVG(), streak: streakSVG(), star: starSVG(), arc: arcSVG(), paper: paperSVG(),
+    strap: strapSVG(), door: doorSVG(), spark: sparkSVG(), ring: ringSVG(), streak: streakSVG(), star: starSVG(), arc: arcSVG(), paper: paperSVG(),
     dot_w: dotSVG('#ffffff'), dot_y: dotSVG('#ffd23a'), dot_o: dotSVG('#ff7a2c'), dust: dotSVG('#e9e4d6', 24), dot_c: dotSVG('#9fe8ff'),
   });
   return out;
@@ -31,12 +42,15 @@ export class Boot extends Phaser.Scene {
   create() {
     baseCam(this);
     const t = this.add.text(360, 640, '출근 준비 중...', { fontFamily: 'sans-serif', fontSize: '32px', color: '#fff' }).setOrigin(0.5);
-    const all = Object.entries(svgs());
+    const sprites = Object.entries(SPRITES).map(([path, url]) => [path.split('/').pop()!.replace('.webp', ''), url] as [string, string]);
+    // 정지 포즈는 걷기 A 포즈와 같다
+    const all: [string, string][] = Object.entries(svgs());
+    const total = all.length + sprites.length + 5;
     let done = 0;
     const finish = () => {
       done++;
-      t.setText(`출근 준비 중... ${Math.round((done / all.length) * 100)}%`);
-      if (done === all.length) {
+      t.setText(`출근 준비 중... ${Math.round((done / total) * 100)}%`);
+      if (done === total) {
         const go = () => this.scene.start('title');
         // 폰트가 늦게 오면 기다리지 않는다
         Promise.race([
@@ -45,6 +59,17 @@ export class Boot extends Phaser.Scene {
         ]).then(go, go);
       }
     };
+    sprites.forEach(([key, url]) => {
+      const img = new Image();
+      img.onload = () => {
+        this.textures.addImage(key, img);
+        const m = /^p(\d)_walkA$/.exec(key);
+        if (m) { this.textures.addImage(`p${m[1]}_stand`, img); META_[`p${m[1]}_stand`] = META_[key]; finish(); }
+        finish();
+      };
+      img.onerror = () => { console.error('sprite fail', key); finish(); };
+      img.src = url;
+    });
     all.forEach(([key, svg]) => {
       const char = /^(p\d|h_)/.test(key);
       const f = Math.min(char ? 1.5 : 2, Math.max(1, RES));

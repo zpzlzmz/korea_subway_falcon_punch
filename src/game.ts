@@ -1,14 +1,12 @@
 import Phaser from 'phaser';
 import { RES, baseCam } from './res';
 import { C, ROUTE } from './config';
-import { W, H, FLOOR, WIN, DY } from './bg';
+import { W, H, FLOOR, WIN, addBg } from './bg';
 import { sfx, unlockAudio, vibrate } from './sfx';
 
-const P_ORIGIN = { x: 66 / 130, y: 146 / 155 };
-const H_ORIGIN = { x: 0.5, y: 160 / 178 };
-const P_SCALE = 0.62; // 텍스처(2x) → 월드
+const P_SCALE = 0.35; // 스프라이트(512px) → 월드
 const K = 1.32; // 캐릭터를 크게: 화면에서 사람이 잘 보여야 때리는 맛이 난다
-const H_SCALE = 0.74 * K;
+const H_SCALE = 0.5;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const rand = (a: number, b: number) => lerp(a, b, Math.random());
 export const DISPLAY = '"Black Han Sans", "Noto Sans KR", sans-serif';
@@ -90,17 +88,15 @@ export class Game extends Phaser.Scene {
 
   create() {
     baseCam(this);
-    this.add.image(0, 0, 'bg').setOrigin(0).setDepth(-100);
+    addBg(this);
     this.buildWindows();
-    for (let i = 0; i < 14; i++) this.straps.push(this.add.image(30 + i * 51, 362 + DY, 'strap').setOrigin(0.5, 0).setDepth(-50).setScale(0.9));
     // 문 (양끝)
     [0, W].forEach((x, i) => {
       this.doorLights.push(this.add.rectangle(i ? W - 30 : 30, FLOOR - 140, 60, 330, 0xfff2b8).setAlpha(0).setDepth(-60));
-      this.doors.push(this.add.image(i ? W - 30 : 30, FLOOR - 140, 'door').setDepth(-55));
     });
 
     this.chargeRing = this.add.ellipse(W / 2, FLOOR + 4, 200, 60).setStrokeStyle(6, 0xffd23a).setDepth(FLOOR - 1).setVisible(false);
-    this.hero = this.add.image(W / 2, FLOOR + 6, 'h_idle').setOrigin(H_ORIGIN.x, H_ORIGIN.y).setScale(H_SCALE).setDepth(FLOOR + 5);
+    this.hero = this.add.image(W / 2, FLOOR + 6, 'h_idle').setScale(H_SCALE).setDepth(FLOOR + 5);
     this.tornBack = this.add.graphics().setDepth(FLOOR - 75);
     this.tornFront = this.add.graphics().setDepth(1402);
 
@@ -115,7 +111,7 @@ export class Game extends Phaser.Scene {
       lifespan: 600, gravityY: 300, emitting: false,
     }).setDepth(2000);
     this.dust = this.add.particles(0, 0, 'dust', {
-      speed: { min: 40, max: 160 }, angle: { min: 180, max: 360 }, scale: { start: 0.6, end: 1.4 }, alpha: { start: 0.7, end: 0 },
+      speed: { min: 40, max: 160 }, angle: { min: 180, max: 360 }, scale: { start: 0.5, end: 1.1 }, alpha: { start: 0.45, end: 0 },
       lifespan: 450, emitting: false,
     }).setDepth(FLOOR + 4);
     this.energy = this.add.particles(0, 0, 'dot_y', {
@@ -434,7 +430,7 @@ export class Game extends Phaser.Scene {
     this.ghostT -= dt;
     if (this.ghostT <= 0) {
       this.ghostT = 0.03;
-      const gh = this.add.image(this.hero.x, this.hero.y, this.hero.texture.key).setOrigin(H_ORIGIN.x, H_ORIGIN.y)
+      const gh = this.add.image(this.hero.x, this.hero.y, this.hero.texture.key).setOrigin(this.hero.originX, this.hero.originY)
         .setScale(this.hero.scaleX, this.hero.scaleY).setFlipX(this.hero.flipX).setDepth(FLOOR + 4).setTintFill(0x9fe8ff).setAlpha(0.4);
       this.tweens.add({ targets: gh, alpha: 0, duration: 140, onComplete: () => gh.destroy() });
     }
@@ -448,7 +444,7 @@ export class Game extends Phaser.Scene {
     });
     this.whooshT -= dt;
     if (this.whooshT <= 0) { this.whooshT = 0.16; sfx.whoosh(0.25); }
-    this.dust.emitParticleAt(cx + rand(-160, 160), FLOOR + rand(-10, 20), 2);
+    if (Math.random() < 0.35) this.dust.emitParticleAt(cx + rand(-160, 160), FLOOR + rand(-10, 20), 1);
     // 빨아들이기 → 닿으면 공중으로 말려 올라감
     let caught = 0;
     for (const p of this.pax) {
@@ -540,7 +536,7 @@ export class Game extends Phaser.Scene {
     const look = Math.floor(Math.random() * 5);
     const x = fromLeft ? -rand(40, 140) : W + rand(40, 140);
     const y = FLOOR + lerp(-40, 60, depth);
-    const img = this.add.image(x, y, `p${look}_stand`).setOrigin(P_ORIGIN.x, P_ORIGIN.y);
+    const img = this.add.image(x, y, `p${look}_stand`);
     const facing: 1 | -1 = fromLeft ? 1 : -1;
     img.setScale(P_SCALE * base * facing, P_SCALE * base);
     this.pax.push({ img, look, x, y, vx: fromLeft ? speed : -speed, vy: 0, rot: 0, vrot: 0, base, state: 'walk', facing, pressing: false, t: 0, bounced: false, seed: Math.random() * 10, oa: 0, orr: 0, oh: 0, ohMax: 0 });
@@ -723,7 +719,7 @@ export class Game extends Phaser.Scene {
     this.straps.forEach((s, i) => s.setRotation(Math.sin(this.time_ * 2.6 + i * 0.4) * (this.phase === 'ride' ? 0.12 : 0.04)));
     // 문
     this.doors.forEach((d, i) => d.setX(i ? W - 30 + this.doorOpen * 56 : 30 - this.doorOpen * 56));
-    this.doorLights.forEach((l) => l.setAlpha(this.doorOpen));
+    this.doorLights.forEach((l) => l.setAlpha(this.doorOpen * 0.35));
     this.renderHero(raw);
   }
 

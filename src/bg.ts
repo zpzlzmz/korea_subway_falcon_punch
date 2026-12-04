@@ -8,7 +8,16 @@ export const LINE2 = '#2fb24a';
 // 객실 내부는 바닥 기준으로 배치하고, 화면이 길면 남는 위쪽은 천장으로 채운다
 export const DY = FLOOR - 1010;
 const ADS = ['칼퇴 보험 상담', '월요일 반품 접수', '점심 메뉴 대행', '퇴사 학원 모집'];
-export const WIN = { top: 440 + DY, h: 170, xs: [70, 390], w: 260 };
+// AI 생성 배경(768x1376)을 가로 720에 맞춰 바닥 기준으로 붙인다
+export const BG_S = 720 / 768;
+export const BG_TOP = H - 1376 * BG_S; // 배경 이미지 윗변의 월드 y
+export const WIN = { top: BG_TOP + 596 * BG_S, h: 196 * BG_S, xs: [186 * BG_S, 400 * BG_S], w: 182 * BG_S };
+const AD_TEXT = ['칼퇴 보험 상담', '월요일 반품 접수', '점심 메뉴 대행'];
+export function addBg(scene: any, depth = -100) {
+  if (BG_TOP > 0) scene.add.rectangle(0, 0, W, BG_TOP + 4, 0xe9e2d2).setOrigin(0).setDepth(depth);
+  scene.add.image(0, BG_TOP, 'bg').setOrigin(0).setScale(BG_S).setDepth(depth);
+  [187, 383, 581].forEach((x, i) => scene.add.text(x * BG_S, BG_TOP + 443 * BG_S, AD_TEXT[i], { fontFamily: '"Noto Sans KR", sans-serif', fontSize: '19px', fontStyle: '900', color: '#3a3a44' }).setOrigin(0.5).setDepth(depth + 1));
+}
 
 export function bgSVG() {
   const p: string[] = [];

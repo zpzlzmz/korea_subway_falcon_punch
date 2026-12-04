@@ -155,7 +155,7 @@ export class UI extends Phaser.Scene {
     const band = this.add.rectangle(0, 0, W * 1.8, 200, 0x101425);
     const edge1 = this.add.rectangle(0, -100, W * 1.8, 10, 0x9fe8ff);
     const edge2 = this.add.rectangle(0, 100, W * 1.8, 10, 0x9fe8ff);
-    const hero = this.add.image(-210, 30, 'h_charge').setScale(0.7).setTintFill(0x9fe8ff).setAlpha(0.35);
+    const hero = this.add.image(-210, 30, 'h_charge').setScale(0.45).setTintFill(0x9fe8ff).setAlpha(0.35);
     const t = this.add.text(60, 0, '회오리 펀치', { fontFamily: DISPLAY, fontSize: '92px', color: '#ffffff', stroke: '#2a7fd6', strokeThickness: 10 }).setOrigin(0.5);
     c.add([band, edge1, edge2, hero, t]);
     c.x = W * 1.6;
