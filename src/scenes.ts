@@ -94,7 +94,7 @@ export class Result extends Phaser.Scene {
 
     // 스탯 2x2 타일
     const rows: [string, string][] = [
-      ['날려버린 사람', `${d.stats.hits}명`],
+      ['때린 횟수', `${d.stats.hits}`],
       ['최대 콤보', `${d.stats.maxCombo}`],
       ['통과한 역', `${d.passed ?? 0}역`],
       ['정확도', `${Math.round(acc * 100)}%`],
