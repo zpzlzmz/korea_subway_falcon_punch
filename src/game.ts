@@ -18,7 +18,7 @@ interface Pax {
   img: Phaser.GameObjects.Image;
   tk: string; chief: number; hp: number; maxHp: number; stun: number; x: number; y: number; vx: number; vy: number; rot: number; vrot: number;
   base: number; state: PState; facing: 1 | -1; pressing: boolean; t: number; pending?: { vx: number; vy: number; vrot: number }; bounced: boolean; seed: number;
-  oa: number; orr: number; oh: number; ohMax: number;
+  oa: number; orr: number; oh: number; ohMax: number; gy?: number;
 }
 
 export interface Stats { hits: number; misses: number; maxCombo: number; bestMulti: number }
@@ -122,6 +122,7 @@ export class Game extends Phaser.Scene {
     this.hero = this.add.image(W / 2, FLOOR + 6, 'h_idle').setScale(H_SCALE).setDepth(FLOOR + 5);
     this.tornBack = this.add.graphics().setDepth(FLOOR - 75);
     this.bars = this.add.graphics().setDepth(2090);
+    this.shadows = this.add.graphics().setDepth(FLOOR - 90);
     this.tornFront = this.add.graphics().setDepth(1402);
 
     this.dim = this.add.rectangle(W / 2, H / 2, W * 2, H * 2, 0x0b0d1a).setAlpha(0).setDepth(900);
@@ -299,6 +300,7 @@ export class Game extends Phaser.Scene {
 
   launchPending(p: Pax) {
     if (!p.pending) return;
+    p.gy = p.y;
     p.vx = p.pending.vx; p.vy = p.pending.vy; p.vrot = p.pending.vrot; p.pending = undefined;
     p.state = 'fly'; p.t = 0;
     p.img.clearTint().setTexture(`${p.tk}_fly`);
@@ -706,6 +708,7 @@ export class Game extends Phaser.Scene {
   papers: { img: Phaser.GameObjects.Image; a: number; r: number; h: number; sp: number }[] = [];
   tornBack!: Phaser.GameObjects.Graphics;
   bars!: Phaser.GameObjects.Graphics;
+  shadows!: Phaser.GameObjects.Graphics;
   tornFront!: Phaser.GameObjects.Graphics;
 
   popup(x: number, y: number, text: string, color: string, size: number) {
@@ -1010,6 +1013,17 @@ export class Game extends Phaser.Scene {
       }
     }
     // 보스 체력바
+    // 발밑 그림자: 바닥에 붙어 있다는 느낌. 날아가면 작고 옅어진다
+    const sh = this.shadows.clear();
+    const drop = (x: number, y: number, w: number, a: number) => { sh.fillStyle(0x10131c, a).fillEllipse(x, y, w, w * 0.22); };
+    for (const p of this.pax) {
+      if (p.state === 'walk' || p.state === 'hit') drop(p.x, p.y + 2, 150 * p.base, 0.32);
+      else if (p.state === 'fly' && p.gy !== undefined) {
+        const up = Phaser.Math.Clamp((p.gy - p.y) / 700, 0, 1);
+        if (p.y < p.gy + 40) drop(p.x, p.gy + 2, 150 * p.base * (1 - up * 0.6), 0.28 * (1 - up));
+      }
+    }
+    if (this.whirlPhase === 'none') drop(this.hero.x, this.heroY + 8, 170 * persp(this.heroY), 0.38);
     this.bars.clear();
     for (const p of this.pax) {
       if (p.chief < 0 || p.state !== 'walk') continue;
