@@ -27,6 +27,9 @@ export interface Stats { hits: number; misses: number; maxCombo: number; bestMul
 const Y0 = FLOOR - 50, Y1 = FLOOR + 100;
 const persp = (y: number) => 1 + (y - FLOOR) * 0.0011;
 
+// 큰 숫자 줄여 쓰기: 1234 → 1.2K
+export const fmt = (n: number) => n < 1000 ? String(Math.round(n)) : n < 1e6 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0) + 'K' : n < 1e9 ? (n / 1e6).toFixed(1) + 'M' : (n / 1e9).toFixed(1) + 'B';
+
 export class Game extends Phaser.Scene {
   pax: Pax[] = [];
   hero!: Phaser.GameObjects.Image;
@@ -48,6 +51,12 @@ export class Game extends Phaser.Scene {
   // 이번 판 골드 (끝나면 저장)
   gold = 0;
   goldF = 0;
+  // 숫자 전투: 공격력은 업그레이드·캐릭터(·장비)로 오르고, 적 체력은 역마다 복리로 불어난다 → 벽
+  get atk() { return 10 * STAT.powerDmg(lvl('power')) * this.comboMul; }
+  // 콤보 보너스: 콤보 1당 +2%, 50콤보에서 최대 +100%
+  get comboMul() { return 1 + Math.min(1, this.combo * 0.02); }
+  mobHp() { return 35 * Math.pow(1.1, this.station); }
+  killGold() { return 1 + this.station * 0.15; }
   addGold(n: number) { this.goldF += n * STAT.greed(lvl('greed')); const w = Math.floor(this.goldF); this.goldF -= w; this.gold += w; }
   get recoverMul() { return this.lv.guard >= 2 ? 1.5 : 1; }
   keys?: Record<string, Phaser.Input.Keyboard.Key>;
@@ -210,7 +219,7 @@ export class Game extends Phaser.Scene {
   }
 
   emitHud() {
-    this.game.events.emit('hud', { score: this.score, combo: this.combo, squeeze: this.squeeze, special: this.special, gold: this.gold, station: this.station, riding: this.phase === 'ride', whirl: this.whirlPhase !== 'none' });
+    this.game.events.emit('hud', { score: this.score, combo: this.combo, squeeze: this.squeeze, special: this.special, gold: this.gold, comboMul: this.comboMul, station: this.station, riding: this.phase === 'ride', whirl: this.whirlPhase !== 'none' });
   }
 
   // ── 입력 ──
@@ -277,10 +286,20 @@ export class Game extends Phaser.Scene {
     return g;
   }
 
+  // 데미지 숫자: 맞은 자리에서 튀어 오른다. 크리티컬은 빨갛고 크게
+  dmgNum(p: Pax, dmg: number, crit: boolean) {
+    const t = this.add.text(p.x + rand(-26, 26), p.y - 210 * p.base, fmt(dmg), {
+      fontFamily: DISPLAY, fontSize: crit ? '52px' : '36px', color: crit ? '#ff3b2f' : '#ffffff', stroke: '#1d1a24', strokeThickness: crit ? 9 : 7,
+    }).setOrigin(0.5).setDepth(2102).setScale(crit ? 1.7 : 1.3);
+    this.tweens.add({ targets: t, scale: 1, duration: 110, ease: 'Back.out' });
+    this.tweens.add({ targets: t, y: t.y - 70, x: t.x + rand(-20, 20), alpha: 0, delay: 250, duration: 380, ease: 'Quad.in', onComplete: () => t.destroy() });
+  }
+
   // 승객 피해: 체력이 남으면 휘청(넉백)만, 0이 되면 날아간다
-  hurt(p: Pax, dir: number, dmg: number, power: number, sound = true) {
-    if (p.chief >= 0) return this.bossHit(p, dir, dmg, sound);
-    p.hp -= dmg * STAT.powerDmg(lvl('power'));
+  hurt(p: Pax, dir: number, dmg: number, power: number, sound = true, crit = false) {
+    if (p.chief >= 0) return this.bossHit(p, dir, dmg, sound, crit);
+    p.hp -= dmg;
+    this.dmgNum(p, dmg, crit);
     if (p.hp <= 0.001) return this.impact(p, dir, power, sound);
     p.stun = 0.3;
     p.x = Phaser.Math.Clamp(p.x + dir * 42, 30, W - 30);
@@ -294,7 +313,7 @@ export class Game extends Phaser.Scene {
   }
 
   impact(p: Pax, dir: number, power: number, sound = true) {
-    if (p.chief < 0) this.addGold(1);
+    if (p.chief < 0) this.addGold(this.killGold());
     // 맞는 순간: 하얗게 번쩍 + 찌그러짐 → 히트스톱 동안 유지 → 날아감
     p.state = 'hit'; p.pressing = false; p.t = 0;
     p.img.setTexture(`${p.tk}_hit`).setTintFill(0xffffff);
@@ -370,12 +389,13 @@ export class Game extends Phaser.Scene {
     this.heroLunge = 26;
     const crit = Math.random() < STAT.crit(lvl('crit')) + (curChar().perk.crit ?? 0);
     const g = this.award(1, crit ? 2 : 1);
-    if (crit) this.addGold(1);
-    if (p.chief >= 0) this.bossHit(p, dir, (this.lv.fist >= 2 ? 2 : 1) * (crit ? 2 : 1));
-    else this.hurt(p, dir, crit ? 2 : 1, crit ? 1.6 : 1);
+    const big = crit && Math.random() < STAT.bigCrit(lvl('bigCrit'));
+    const dmg = this.atk * (crit ? STAT.critDmg(lvl('critDmg')) * (big ? 3 : 1) : 1) * rand(0.9, 1.1);
+    if (p.chief >= 0) this.bossHit(p, dir, dmg * (this.lv.fist >= 2 ? 2 : 1), true, crit);
+    else this.hurt(p, dir, dmg, crit ? 1.6 : 1, true, crit);
     if (this.lv.fist) this.chainPunch(p, dir);
     if (lvl('splash')) this.splash(p, dir);
-    if (crit) this.critFx(p, dir);
+    if (crit) this.critFx(p, dir, big);
     this.hitstop = Math.max(this.hitstop, C.hitstop + Math.min(0.04, this.combo * 0.002) + (crit ? 0.05 : 0));
     this.cameras.main.shake(90, 0.007);
     vibrate(18);
@@ -391,18 +411,19 @@ export class Game extends Phaser.Scene {
     const near = this.pax.filter((q) => q !== p && q.state === 'walk' && q.chief < 0 && Math.hypot(q.x - p.x, (q.y - p.y) * 1.6) < r);
     this.fx('circle_02', p.x, p.y - 110 * p.base, { tint: 0xff9a3c, from: 0.2, to: (r * 2.2) / 256, dur: 260, alpha: 0.8 });
     if (!near.length) return;
-    near.forEach((q) => this.hurt(q, Math.sign(q.x - p.x) || dir, 1, 0.85, false));
+    near.forEach((q) => this.hurt(q, Math.sign(q.x - p.x) || dir, this.atk * 0.5, 0.85, false));
     this.award(near.length, 1);
   }
 
-  critFx(p: Pax, dir: number) {
+  critFx(p: Pax, dir: number, big = false) {
     const x = p.x, y = p.y - 150 * p.base;
     this.fx('star_07', x, y, { tint: 0xff3b2f, from: 0.5, to: 2.2, dur: 320, rot: Math.random() * 6 });
     this.fx('flare_01', x, y, { tint: 0xffffff, from: 0.4, to: 1.8, dur: 260 });
-    const t = this.add.text(x + dir * 30, y - 90, '크리티컬!', { fontFamily: DISPLAY, fontSize: '50px', color: '#ff3b2f', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5).setDepth(2101).setScale(1.8).setAngle(dir * -8);
+    const t = this.add.text(x + dir * 30, y - 90, big ? '빅 크리티컬!!' : '크리티컬!', { fontFamily: DISPLAY, fontSize: big ? '62px' : '50px', color: big ? '#ff6ad5' : '#ff3b2f', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5).setDepth(2101).setScale(1.8).setAngle(dir * -8);
     this.tweens.add({ targets: t, scale: 1, duration: 120, ease: 'Back.out' });
     this.tweens.add({ targets: t, y: t.y - 60, alpha: 0, delay: 380, duration: 300, onComplete: () => t.destroy() });
-    this.cameras.main.shake(140, 0.012);
+    this.cameras.main.shake(big ? 260 : 140, big ? 0.022 : 0.012);
+    if (big) { this.hitstop = Math.max(this.hitstop, 0.14); this.cameras.main.flash(90, 255, 120, 220); this.fx('light_02', x, y, { tint: 0xff6ad5, from: 0.5, to: 3, dur: 420 }); }
   }
 
   // 강철 주먹: 맞은 사람 옆 승객도 같이 날린다. 초진화(천둥 주먹)는 작은 충격파
@@ -415,10 +436,10 @@ export class Game extends Phaser.Scene {
     if (evo) {
       this.fx('circle_05', p.x, p.y - 100 * p.base, { tint: 0xff8a3c, from: 0.2, to: 1.9, dur: 320 });
       this.fx('spark_06', p.x, p.y - 120 * p.base, { tint: 0xfff0a0, from: 0.4, to: 1.6, dur: 260, rot: Math.random() * 6 });
-      for (const q of this.pax) if (q !== p && q.chief >= 0 && q.state === 'walk' && Math.abs(q.x - p.x) < reach) this.bossHit(q, q.x >= p.x ? 1 : -1, 1, false);
+      for (const q of this.pax) if (q !== p && q.chief >= 0 && q.state === 'walk' && Math.abs(q.x - p.x) < reach) this.bossHit(q, q.x >= p.x ? 1 : -1, this.atk * 0.5, false);
     }
     if (!list.length) return;
-    list.forEach((q) => this.hurt(q, q.x === p.x ? dir : Math.sign(q.x - p.x) || dir, 1, 0.95, false));
+    list.forEach((q) => this.hurt(q, q.x === p.x ? dir : Math.sign(q.x - p.x) || dir, this.atk * 0.6, 0.95, false));
     this.award(list.length, 1);
   }
 
@@ -468,7 +489,7 @@ export class Game extends Phaser.Scene {
     sfx.boom();
     vibrate(caught.length >= 4 ? [50, 30, 80] : 40);
     if (caught.length) {
-      caught.forEach((p, i) => p.chief >= 0 ? this.bossHit(p, p.x >= this.heroX ? 1 : -1, 2 + Math.round(ch * 2)) : this.hurt(p, p.x >= this.heroX ? 1 : -1, 1 + Math.round(ch), 1.1 + ch * 0.5, i < 3));
+      caught.forEach((p, i) => p.chief >= 0 ? this.bossHit(p, p.x >= this.heroX ? 1 : -1, this.atk * (1 + ch) * 1.5) : this.hurt(p, p.x >= this.heroX ? 1 : -1, this.atk * (1 + ch), 1.1 + ch * 0.5, i < 3));
       const g = this.award(caught.length, 2);
       this.hitstop = Math.max(this.hitstop, C.hitstopShock);
       if (this.slowT <= 0) this.slowMo(0.22, 0.45);
@@ -652,7 +673,7 @@ export class Game extends Phaser.Scene {
       if (p.chief >= 0) {
         // 보스는 안 딸려 올라가고 버티면서 계속 맞는다
         p.stun -= dt;
-        if (Math.abs(p.x - cx) < 200 && p.stun <= -0.12) { this.bossHit(p, d >= 0 ? 1 : -1, 1, caught < 1); caught++; }
+        if (Math.abs(p.x - cx) < 200 && p.stun <= -0.12) { this.bossHit(p, d >= 0 ? 1 : -1, this.atk, caught < 1); caught++; }
         continue;
       }
       if (Math.abs(p.x - cx) < 150) {
@@ -708,7 +729,7 @@ export class Game extends Phaser.Scene {
       const dir = Math.cos(a) >= 0 ? 1 : -1;
       p.pending = { vx: Math.cos(a) * rand(1500, 2200) + dir * 300, vy: -rand(500, 1300), vrot: dir * rand(900, 1600) };
     });
-    rest.forEach((p, i) => p.chief >= 0 ? this.bossHit(p, p.x >= W / 2 ? 1 : -1, 6) : this.impact(p, p.x >= W / 2 ? 1 : -1, 1.5, i < 2));
+    rest.forEach((p, i) => p.chief >= 0 ? this.bossHit(p, p.x >= W / 2 ? 1 : -1, this.atk * 4) : this.impact(p, p.x >= W / 2 ? 1 : -1, 1.5, i < 2));
     const n = orbit.length + rest.length;
     if (n) { const sp = this.special; this.award(n, 2.5); this.special = sp; } // 필살 게이지는 회오리로 다시 차지 않게
     if (this.lv.whirl >= 3) this.special = Math.max(this.special, 50); // 태풍: 절반 바로 충전
@@ -746,7 +767,7 @@ export class Game extends Phaser.Scene {
     const img = this.add.image(x, y, `${tk}_walkA`);
     const facing: 1 | -1 = fromLeft ? 1 : -1;
     img.setScale(P_SCALE * base * facing, P_SCALE * base);
-    const hp = Math.min(6, 2 + Math.floor(this.station / 6));
+    const hp = this.mobHp();
     this.pax.push({ img, tk, chief: -1, hp, maxHp: hp, stun: 0, x, y, vx: fromLeft ? speed : -speed, vy: 0, rot: 0, vrot: 0, base, state: 'walk', facing, pressing: false, t: 0, bounced: false, seed: Math.random() * 10, oa: 0, orr: 0, oh: 0, ohMax: 0 });
   }
 
@@ -760,7 +781,7 @@ export class Game extends Phaser.Scene {
     const facing: 1 | -1 = fromLeft ? 1 : -1;
     const tk = `b${n}`;
     const img = this.add.image(x, y, `${tk}_walkA`).setScale(P_SCALE * base * facing, P_SCALE * base);
-    const hp = Math.round(cfg.hp * (n === 2 ? diffAt(this.station) : 1 + 0.35 * Math.floor(bossIndex(this.station) / 2)));
+    const hp = this.mobHp() * cfg.hp * (n === 2 ? 1 : 1 + 0.15 * Math.floor(bossIndex(this.station) / 2));
     this.pax.push({ img, tk, chief: n, hp, maxHp: hp, stun: 0, x, y, vx: fromLeft ? cfg.speed : -cfg.speed, vy: 0, rot: 0, vrot: 0, base, state: 'walk', facing, pressing: false, t: 0, bounced: false, seed: Math.random() * 10, oa: 0, orr: 0, oh: 0, ohMax: 0 });
     this.game.events.emit('chief', cfg.name, n);
     this.cameras.main.shake(300, 0.008);
@@ -769,8 +790,10 @@ export class Game extends Phaser.Scene {
 
   chiefAlive() { return this.pax.some((p) => p.chief >= 0 && (p.state === 'walk' || p.state === 'orbit')); }
 
-  bossHit(p: Pax, dir: number, dmg: number, sound = true) {
-    p.hp -= dmg * STAT.powerDmg(lvl('power')) * (1 + (curChar().perk.boss ?? 0));
+  bossHit(p: Pax, dir: number, dmg: number, sound = true, crit = false) {
+    dmg *= 1 + (curChar().perk.boss ?? 0);
+    p.hp -= dmg;
+    this.dmgNum(p, dmg, crit);
     if (p.hp <= 0) return this.bossKO(p, dir);
     p.stun = 0.22;
     p.x = Phaser.Math.Clamp(p.x + dir * 46, 40, W - 40);
@@ -803,7 +826,7 @@ export class Game extends Phaser.Scene {
     sfx.boom(); this.time.delayedCall(120, () => sfx.boom());
     vibrate([80, 40, 160]);
     this.score += cfg.bonus;
-    this.addGold(cfg.bonus / 10);
+    this.addGold((cfg.bonus / 10) * (1 + this.station * 0.1));
     this.special = Math.min(100, this.special + 40);
     this.game.events.emit('bigtext', 'K.O.!', `${cfg.name} 격파 +${cfg.bonus}`, '#ff3b2f');
   }

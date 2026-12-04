@@ -1,29 +1,33 @@
 // 영구 성장: 골드는 죽어도 남고, 상점에서 능력치를 올린 뒤 다시 탄다
-export type UpKey = 'power' | 'crit' | 'splash' | 'greed' | 'grit';
+export type UpKey = 'power' | 'crit' | 'critDmg' | 'bigCrit' | 'splash' | 'greed' | 'grit';
 // 능력치 공식: 한 곳에서 관리 (밸런스는 여기만 고치면 된다). 10레벨을 다 올려도 '조금 더 세다' 수준
 export const STAT = {
-  powerDmg: (l: number) => 1 + l * 0.08, // 보스 피해 최대 +80%
-  knock: (l: number) => 1 + l * 0.03, // 날리는 힘 최대 +30%
+  powerDmg: (l: number) => 1 + l * 0.1, // 공격력 Lv당 +10% (최대 30레벨 = 4배)
+  knock: (l: number) => 1 + Math.min(10, l) * 0.03, // 날리는 힘 최대 +30%
   crit: (l: number) => 0.03 + l * 0.025, // 크리티컬 확률 최대 28%
+  critDmg: (l: number) => 2 + l * 0.1, // 크리티컬 배율 2배 → 최대 4배
+  bigCrit: (l: number) => l * 0.01, // 크리티컬 중 빅 크리티컬(배율 x3) 확률 최대 20%
   splash: (l: number) => (l ? 50 + l * 12 : 0), // 반경 최대 170px
   greed: (l: number) => 1 + l * 0.1, // 골드 최대 +100%
   grit: (l: number) => 1 - l * 0.03, // 압박 최대 -30%
 };
 const pct = (v: number) => Math.round(v * 100);
-export const UPS: Record<UpKey, { name: string; icon: string; color: number; max: number; base: number; desc: (l: number) => string }> = {
-  power: { name: '공격력', icon: 'spark_01', color: 0xff5a3c, max: 10, base: 30, desc: (l) => `보스 피해 +${pct(STAT.powerDmg(l) - 1)}%, 넉백 +${pct(STAT.knock(l) - 1)}%` },
-  crit: { name: '크리티컬', icon: 'star_07', color: 0xffd23a, max: 10, base: 40, desc: (l) => `확률 ${(STAT.crit(l) * 100).toFixed(1).replace('.0', '')}% · 피해·골드 2배` },
+export const UPS: Record<UpKey, { name: string; icon: string; color: number; max: number; base: number; grow?: number; desc: (l: number) => string }> = {
+  power: { name: '공격력', icon: 'spark_01', color: 0xff5a3c, max: 30, base: 30, grow: 1.22, desc: (l) => `공격력 ${Math.round(10 * STAT.powerDmg(l))} (+${pct(STAT.powerDmg(l) - 1)}%)` },
+  crit: { name: '크리티컬', icon: 'star_07', color: 0xffd23a, max: 10, base: 40, desc: (l) => `크리티컬 확률 ${(STAT.crit(l) * 100).toFixed(1).replace('.0', '')}%` },
+  critDmg: { name: '크리 데미지', icon: 'star_04', color: 0xff3b2f, max: 20, base: 50, grow: 1.3, desc: (l) => `크리티컬 피해 ${STAT.critDmg(l).toFixed(1)}배` },
+  bigCrit: { name: '빅 크리', icon: 'star_08', color: 0xff6ad5, max: 20, base: 120, grow: 1.35, desc: (l) => `크리 중 ${pct(STAT.bigCrit(l))}%는 3배 더` },
   splash: { name: '스플래시', icon: 'circle_02', color: 0xff9a3c, max: 10, base: 50, desc: (l) => `주변 ${STAT.splash(l)}px 같이 날림` },
   greed: { name: '골드 획득', icon: 'flare_01', color: 0xf5c542, max: 10, base: 35, desc: (l) => `골드 +${pct(STAT.greed(l) - 1)}%` },
   grit: { name: '맷집', icon: 'magic_02', color: 0x7be36a, max: 10, base: 35, desc: (l) => `압박이 ${pct(1 - STAT.grit(l))}% 덜 찬다` },
 };
 export const UP_KEYS = Object.keys(UPS) as UpKey[];
-export const cost = (k: UpKey, l: number) => Math.round(UPS[k].base * Math.pow(1.5, l));
+export const cost = (k: UpKey, l: number) => Math.round(UPS[k].base * Math.pow(UPS[k].grow ?? 1.5, l));
 
 export type Rec = { score: number; passed: number; t: number };
 type Save = { gold: number; up: Record<UpKey, number>; records: Rec[]; chars: string[]; sel: string };
 const KEY = 'subway-punch-save-v1';
-const blank = (): Save => ({ gold: 0, up: { power: 0, crit: 0, splash: 0, greed: 0, grit: 0 }, records: [], chars: ['h'], sel: 'h' });
+const blank = (): Save => ({ gold: 0, up: { power: 0, crit: 0, critDmg: 0, bigCrit: 0, splash: 0, greed: 0, grit: 0 }, records: [], chars: ['h'], sel: 'h' });
 
 function load(): Save {
   try {

@@ -134,31 +134,31 @@ export class Shop extends Phaser.Scene {
     const refresh = () => { goldT.setText(`보유 골드  G ${save.gold}`); rows.forEach((r) => r()); };
     UP_KEYS.forEach((k: UpKey, i) => {
       const U = UPS[k];
-      const y = top + 200 + i * 168;
+      const y = top + 190 + i * 140;
       const c = this.add.container(W / 2, y);
       const g = this.add.graphics();
-      g.fillStyle(0x000000, 0.35).fillRoundedRect(-320 + 6, -72 + 8, 640, 144, 22);
-      g.fillStyle(0x1c2030, 1).fillRoundedRect(-320, -72, 640, 144, 22);
-      g.lineStyle(4, U.color, 1).strokeRoundedRect(-320, -72, 640, 144, 22);
+      g.fillStyle(0x000000, 0.35).fillRoundedRect(-320 + 6, -64 + 7, 640, 128, 20);
+      g.fillStyle(0x1c2030, 1).fillRoundedRect(-320, -64, 640, 128, 20);
+      g.lineStyle(4, U.color, 1).strokeRoundedRect(-320, -64, 640, 128, 20);
       c.add(g);
-      c.add(this.add.circle(-250, 0, 50, 0x0b0d1a).setStrokeStyle(3, U.color));
+      c.add(this.add.circle(-250, 0, 46, 0x0b0d1a).setStrokeStyle(3, U.color));
       const ic = this.add.image(-250, 0, 'fx_' + U.icon).setTint(U.color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.42);
       c.add(ic);
       this.tweens.add({ targets: ic, angle: 360, duration: 7000, repeat: -1 });
-      const name = this.add.text(-180, -50, U.name, { fontFamily: DISPLAY, fontSize: '38px', color: '#ffffff' });
-      const lv = this.add.text(-180 + name.width + 14, -42, '', { fontFamily: DISPLAY, fontSize: '26px', color: '#' + U.color.toString(16).padStart(6, '0') });
-      const desc = this.add.text(-180, 2, '', { fontFamily: BODY, fontSize: '21px', fontStyle: '700', color: '#cfd5df', wordWrap: { width: 340, useAdvancedWrap: true } });
+      const name = this.add.text(-180, -50, U.name, { fontFamily: DISPLAY, fontSize: '34px', color: '#ffffff' });
+      const lv = this.add.text(-180 + name.width + 12, -44, '', { fontFamily: DISPLAY, fontSize: '26px', color: '#' + U.color.toString(16).padStart(6, '0') });
+      const desc = this.add.text(-180, -2, '', { fontFamily: BODY, fontSize: '21px', fontStyle: '700', color: '#cfd5df', wordWrap: { width: 340, useAdvancedWrap: true } });
       // 레벨 칸 10개: 몇 번까지 올릴 수 있는지 한눈에
-      const pips = Array.from({ length: U.max }, (_, j) => this.add.rectangle(-180 + j * 31 + 13, 50, 26, 12, 0x3a3f50).setStrokeStyle(2, 0x0b0d1a));
+      const pips = Array.from({ length: Math.min(10, U.max) }, (_, j) => this.add.rectangle(-180 + j * 31 + 13, 42, 26, 10, 0x3a3f50).setStrokeStyle(2, 0x0b0d1a));
       c.add(pips);
-      const bb = this.add.rectangle(230, 0, 150, 96, 0xf5c542).setStrokeStyle(4, 0x1d1a24).setInteractive({ useHandCursor: true });
+      const bb = this.add.rectangle(230, 0, 150, 86, 0xf5c542).setStrokeStyle(4, 0x1d1a24).setInteractive({ useHandCursor: true });
       const bt = this.add.text(230, 0, '', { fontFamily: DISPLAY, fontSize: '32px', color: '#1d1a24', align: 'center' }).setOrigin(0.5);
       c.add([name, lv, desc, bb, bt]);
       rows.push(() => {
         const l = save.up[k], max = l >= U.max, price = cost(k, l), ok = !max && save.gold >= price;
-        lv.setText(max ? 'MAX' : `Lv ${l} / 최대 ${U.max}`);
+        lv.setText(max ? 'MAX' : `Lv ${l}/${U.max}`);
         desc.setText(l === 0 ? `다음: ${U.desc(1)}` : `현재: ${U.desc(l)}`);
-        pips.forEach((pp, j) => pp.setFillStyle(j < l ? U.color : 0x3a3f50));
+        pips.forEach((pp, j) => pp.setFillStyle(j < Math.floor((l * pips.length) / U.max) ? U.color : 0x3a3f50));
         bt.setText(max ? 'MAX' : `G ${price}`);
         bb.setFillStyle(max ? 0x3a3f50 : ok ? 0xf5c542 : 0x5a5f6e);
         bt.setColor(max || !ok ? '#aab2bf' : '#1d1a24');

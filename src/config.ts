@@ -55,10 +55,10 @@ export const C = {
   gravity: 2600,
   hitstop: 0.055,
   hitstopShock: 0.09,
-  // 보스: 체력, 크기, 속도, 밀기 배율
+  // 보스: 체력(쫄몹 체력의 몇 배), 크기, 속도, 밀기 배율
   chiefs: [
-    { name: '심술 배불뚝이 아저씨', hp: 16, scale: 1.5, speed: 120, press: 2.6, bonus: 600 },
-    { name: '대왕 아주머니', hp: 24, scale: 1.6, speed: 130, press: 3.2, bonus: 1000 },
-    { name: '킥라니', hp: 7, scale: 1.15, speed: 520, press: 0, bonus: 300 },
+    { name: '심술 배불뚝이 아저씨', hp: 5, scale: 1.5, speed: 120, press: 2.6, bonus: 600 },
+    { name: '대왕 아주머니', hp: 7, scale: 1.6, speed: 130, press: 3.2, bonus: 1000 },
+    { name: '킥라니', hp: 2, scale: 1.15, speed: 520, press: 0, bonus: 300 },
   ],
 };

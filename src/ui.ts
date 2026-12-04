@@ -24,6 +24,7 @@ export class UI extends Phaser.Scene {
   augRow!: Phaser.GameObjects.Container;
   goldT!: Phaser.GameObjects.Text;
   goldN = 0;
+  comboDmg!: Phaser.GameObjects.Text;
   winStart = -1;
   lapT!: Phaser.GameObjects.Text;
 
@@ -50,6 +51,7 @@ export class UI extends Phaser.Scene {
     this.add.rectangle(0, 0, W, 244, 0x161922).setOrigin(0);
     this.add.rectangle(0, 240, W, 4, 0x2fb24a).setOrigin(0);
     this.score = this.add.text(32, 22, '0', { fontFamily: DISPLAY, fontSize: '68px', color: '#ffffff' });
+    this.comboDmg = this.add.text(W - 32, 80, '', { fontFamily: DISPLAY, fontSize: '22px', color: '#ff9a3c' }).setOrigin(1, 0);
     this.combo = this.add.text(W - 32, 34, '', { fontFamily: DISPLAY, fontSize: '44px', color: '#ffb02e', stroke: '#1d1a24', strokeThickness: 6 }).setOrigin(1, 0);
     // 노선도
     const y = 128, x0 = 56, x1 = W - 56;
@@ -111,6 +113,7 @@ export class UI extends Phaser.Scene {
     if (h.combo !== this.comboN) {
       this.comboN = h.combo;
       this.combo.setText(h.combo > 1 ? `${h.combo} 콤보` : '');
+      this.comboDmg.setText(h.combo > 1 ? `딜 +${Math.round(((h as any).comboMul - 1) * 100)}%` : '');
       if (h.combo > 1) { this.combo.setScale(1.35); this.tweens.add({ targets: this.combo, scale: 1, duration: 160, ease: 'Back.out' }); }
       this.combo.setColor(h.combo >= 30 ? '#ff3b2f' : h.combo >= 10 ? '#ff7a2c' : '#ffb02e');
     }
