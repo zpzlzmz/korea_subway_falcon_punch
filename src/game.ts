@@ -4,7 +4,7 @@ import { C, stationAt, bossIndex, diffAt, LOOP_LEN } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
 import { FAMS, emptyLevels, type Fam, type Levels } from './augment';
 import { gearAtk, gearArmor, gearCrit, gearGold } from './gear';
-import { lvl, save, persist, STAT, addRecord, hk, curChar, addXp, lvAtk, lvGold, xpState, xpNeed, curPet } from './meta';
+import { lvl, save, persist, STAT, addRecord, hk, curChar, addXp, lvAtk, lvGold, xpState, xpNeed, curPet, curCostume } from './meta';
 import { sfx, unlockAudio, vibrate } from './sfx';
 
 const P_SCALE = 0.35; // 스프라이트(512px) → 월드
@@ -46,7 +46,7 @@ export class Game extends Phaser.Scene {
   reflexT = 0;
   get shockMul() { return [1, 1.25, 1.5, 1.9][this.lv.wave] * (1 + (curChar().perk.shock ?? 0)); }
   get chargeSpeed() { return this.lv.wave >= 2 ? 1.5 : 1; }
-  get specialMul() { return [1, 1.5, 2, 2][this.lv.whirl] * (1 + (curChar().perk.special ?? 0)); }
+  get specialMul() { return [1, 1.5, 2, 2][this.lv.whirl] * (1 + (curChar().perk.special ?? 0) + (curCostume()?.special ?? 0)); }
   get whirlSecs() { return C.whirlSeconds + [0, 0, 0.6, 1.2][this.lv.whirl]; }
   get squeezeMul() { return [1, 0.75, 0.6, 0.55][this.lv.guard] * STAT.grit(lvl('grit')) * gearArmor(); }
   // 이번 판 골드 (끝나면 저장)
@@ -72,7 +72,7 @@ export class Game extends Phaser.Scene {
     }
     this.game.events.emit('xp', xpState().lv, xpState().xp / xpNeed(xpState().lv));
   }
-  addGold(n: number) { this.goldF += n * STAT.greed(lvl('greed')) * gearGold() * lvGold(); const w = Math.floor(this.goldF); this.goldF -= w; this.gold += w; }
+  addGold(n: number) { this.goldF += n * STAT.greed(lvl('greed')) * gearGold() * lvGold() * (1 + (curCostume()?.gold ?? 0)); const w = Math.floor(this.goldF); this.goldF -= w; this.gold += w; }
   get recoverMul() { return this.lv.guard >= 2 ? 1.5 : 1; }
   keys?: Record<string, Phaser.Input.Keyboard.Key>;
   // 시간

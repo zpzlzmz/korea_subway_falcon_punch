@@ -71,7 +71,7 @@ export const CHARS: { id: string; name: string; cost: number; perkText: string; 
   { id: 'c3', name: '근육 과장', cost: 3000, perkText: '보스 피해 +25%, 충격파 +15%', perk: { boss: 0.25, shock: 0.15 } },
 ];
 export const curChar = () => CHARS.find((c) => c.id === save.sel) ?? CHARS[0];
-export const hk = (pose: string) => `${curChar().id}_${pose}`;
+export const hk = (pose: string) => `${curChar().id}${curCostume()?.id ?? ''}_${pose}`;
 export function buyChar(id: string) {
   const c = CHARS.find((x) => x.id === id);
   if (!c || save.chars.includes(id) || save.gold < c.cost) return false;
@@ -108,5 +108,22 @@ export function petTap(id: string): 'sel' | 'off' | 'buy' | 'gold' {
   if (st.pets.includes(id)) { st.pet = st.pet === id ? '' : id; persist(); return st.pet ? 'sel' : 'off'; }
   if (save.gold < p.cost) return 'gold';
   save.gold -= p.cost; st.pets.push(id); st.pet = id; persist();
+  return 'buy';
+}
+
+// 코스튬: 지금은 신입 사원 전용. 겉모습 + 작은 보너스
+export const COSTUMES: { id: string; char: string; name: string; cost: number; text: string; special?: number; gold?: number }[] = [
+  { id: 'k1', char: 'h', name: '추리닝 출근', cost: 1000, text: '필살 게이지 +10%', special: 0.1 },
+  { id: 'k2', char: 'h', name: '불금 하와이안', cost: 2000, text: '골드 +10%', gold: 0.1 },
+];
+function cs() { const s = save as any; if (!s.cos) { s.cos = []; s.cosSel = {}; } return s as { cos: string[]; cosSel: Record<string, string> }; }
+export const curCostume = () => COSTUMES.find((c) => c.id === cs().cosSel[curChar().id] && c.char === curChar().id);
+export const ownsCostume = (id: string) => cs().cos.includes(id);
+export const wearing = (id: string) => Object.values(cs().cosSel).includes(id);
+export function costumeTap(id: string): 'on' | 'off' | 'buy' | 'gold' {
+  const st = cs(), c = COSTUMES.find((x) => x.id === id)!;
+  if (st.cos.includes(id)) { st.cosSel[c.char] = st.cosSel[c.char] === id ? '' : id; persist(); return st.cosSel[c.char] ? 'on' : 'off'; }
+  if (save.gold < c.cost) return 'gold';
+  save.gold -= c.cost; st.cos.push(id); st.cosSel[c.char] = id; persist();
   return 'buy';
 }

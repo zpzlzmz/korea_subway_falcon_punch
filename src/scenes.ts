@@ -4,7 +4,7 @@ import { W, H, addBg } from './bg';
 import { DISPLAY } from './game';
 import { unlockAudio, sfx } from './sfx';
 import { RAR, SLOT_NAME, MAX_LV, BOX_COST, items, equipped, isEquipped, openBox, equip, sell, sellPrice, enhance, enhanceCost, enhanceRate, statText, itemName, type Item, type Slot } from './gear';
-import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, xpState, CHARS, buyChar, selectChar, PETS, ownsPet, curPet, petTap, type UpKey } from './meta';
+import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, xpState, CHARS, buyChar, selectChar, PETS, ownsPet, curPet, petTap, COSTUMES, ownsCostume, wearing, costumeTap, CHARS as CH2, type UpKey } from './meta';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 
@@ -23,10 +23,10 @@ function button(scene: Phaser.Scene, x: number, y: number, label: string, onTap:
 
 // 캐릭터 · 장비 · 업그레이드 사이를 오가는 위쪽 탭
 function tabs(scene: Phaser.Scene, cur: string) {
-  const list: [string, string][] = [['chars', '캐릭터'], ['pets', '펫'], ['gear', '장비'], ['shop', '업그레이드']];
+  const list: [string, string][] = [['chars', '캐릭터'], ['cos', '코스튬'], ['pets', '펫'], ['gear', '장비'], ['shop', '강화']];
   list.forEach(([k, label], i) => {
-    const x = W / 2 + (i - 1.5) * 170, on = k === cur;
-    const r = scene.add.rectangle(x, 30, 158, 48, on ? 0xffd23a : 0x232838).setStrokeStyle(3, 0x0b0d1a).setDepth(20);
+    const x = W / 2 + (i - 2) * 138, on = k === cur;
+    const r = scene.add.rectangle(x, 30, 128, 48, on ? 0xffd23a : 0x232838).setStrokeStyle(3, 0x0b0d1a).setDepth(20);
     scene.add.text(x, 30, label, { fontFamily: DISPLAY, fontSize: '24px', color: on ? '#1d1a24' : '#cfd5df' }).setOrigin(0.5).setDepth(21);
     if (!on) r.setInteractive({ useHandCursor: true }).on('pointerup', () => scene.scene.start(k));
   });
@@ -399,6 +399,52 @@ export class Pets extends Phaser.Scene {
       });
       c.on('pointerup', () => {
         const r = petTap(pt.id);
+        if (r === 'buy') { sfx.boom(); this.cameras.main.flash(150, 255, 240, 200); } else if (r === 'gold') sfx.bonk(); else sfx.punch(0.8);
+        refresh();
+      });
+    });
+    refresh();
+    button(this, W / 2, H - 150, '출발하기', () => this.scene.start('game'));
+    const back = this.add.text(W / 2, H - 50, '타이틀로', { fontFamily: BODY, fontSize: '26px', fontStyle: '700', color: '#aab2bf' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    back.on('pointerup', () => this.scene.start('title'));
+  }
+}
+
+// 코스튬 (겉모습 + 작은 보너스, 다시 누르면 벗기)
+export class Cos extends Phaser.Scene {
+  constructor() { super('cos'); }
+  create() {
+    baseCam(this);
+    addBg(this);
+    tabs(this, 'cos');
+    this.add.rectangle(W / 2, H / 2, W, H, 0x0d1020, 0.88);
+    const top = Math.max(90, (H - 1280) / 2 + 90);
+    this.add.text(W / 2, top, '코스튬', { fontFamily: DISPLAY, fontSize: '68px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5);
+    const goldT = this.add.text(W / 2, top + 76, '', { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5);
+    const rows: (() => void)[] = [];
+    const refresh = () => { goldT.setText(`보유 골드  G ${save.gold}`); rows.forEach((f) => f()); };
+    COSTUMES.forEach((co, i) => {
+      const y = top + 300 + i * 330;
+      const c = this.add.container(W / 2, y);
+      const g = this.add.graphics();
+      const img = this.add.image(-200, 140, `${co.char}${co.id}_idle`).setOrigin(0.5, 1).setScale(0.45);
+      const name = this.add.text(-60, -90, co.name, { fontFamily: DISPLAY, fontSize: '40px', color: '#ffffff' });
+      const who = this.add.text(-60, -36, `${CH2.find((x) => x.id === co.char)?.name} 전용`, { fontFamily: BODY, fontSize: '20px', fontStyle: '700', color: '#9aa3b2' });
+      const desc = this.add.text(-60, -4, co.text, { fontFamily: BODY, fontSize: '24px', fontStyle: '700', color: '#cfd5df' });
+      const bb = this.add.rectangle(110, 86, 240, 66, 0xf5c542).setStrokeStyle(4, 0x1d1a24);
+      const bt = this.add.text(110, 86, '', { fontFamily: DISPLAY, fontSize: '28px', color: '#1d1a24' }).setOrigin(0.5);
+      c.add([g, img, name, who, desc, bb, bt]);
+      c.setSize(640, 300).setInteractive({ useHandCursor: true });
+      rows.push(() => {
+        const own = ownsCostume(co.id), on = wearing(co.id);
+        g.clear().fillStyle(on ? 0x24304a : 0x1c2030, 1).fillRoundedRect(-320, -150, 640, 300, 24)
+          .lineStyle(on ? 8 : 4, on ? 0xffd23a : 0x3a3f50, 1).strokeRoundedRect(-320, -150, 640, 300, 24);
+        img.clearTint(); if (!own) img.setTint(0x30344a);
+        bt.setText(on ? '입는 중' : own ? '입기' : `G ${co.cost}`);
+        bb.setFillStyle(on ? 0xffd23a : own ? 0x2fb24a : save.gold >= co.cost ? 0xf5c542 : 0x5a5f6e);
+      });
+      c.on('pointerup', () => {
+        const r = costumeTap(co.id);
         if (r === 'buy') { sfx.boom(); this.cameras.main.flash(150, 255, 240, 200); } else if (r === 'gold') sfx.bonk(); else sfx.punch(0.8);
         refresh();
       });
