@@ -1,0 +1,165 @@
+import Phaser from 'phaser';
+import { ROUTE } from './config';
+import { W, H, FLOOR } from './bg';
+import { DISPLAY, Game } from './game';
+
+const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
+
+export class UI extends Phaser.Scene {
+  score!: Phaser.GameObjects.Text;
+  combo!: Phaser.GameObjects.Text;
+  comboN = 0;
+  dots: Phaser.GameObjects.Arc[] = [];
+  names: Phaser.GameObjects.Text[] = [];
+  squeezeBar!: Phaser.GameObjects.Rectangle;
+  specialBar!: Phaser.GameObjects.Rectangle;
+  specialGlow!: Phaser.GameObjects.Rectangle;
+  btn!: Phaser.GameObjects.Container;
+  shownScore = 0;
+  targetScore = 0;
+  danger!: Phaser.GameObjects.Rectangle;
+
+  constructor() { super('ui'); }
+
+  create() {
+    this.dots = []; this.names = []; this.comboN = 0; this.shownScore = 0; this.targetScore = 0;
+    // HUD 띠: 카메라가 줌/이동해도 게임 화면이 비치지 않게
+    this.add.rectangle(0, 0, W, 236, 0x1c1f28).setOrigin(0);
+    this.add.rectangle(0, 236, W, 4, 0x0e1016).setOrigin(0);
+    this.score = this.add.text(32, 22, '0', { fontFamily: DISPLAY, fontSize: '68px', color: '#ffffff' });
+    this.combo = this.add.text(W - 32, 34, '', { fontFamily: DISPLAY, fontSize: '44px', color: '#ffb02e', stroke: '#1d1a24', strokeThickness: 6 }).setOrigin(1, 0);
+    // 노선도
+    const y = 128, x0 = 56, x1 = W - 56;
+    this.add.rectangle((x0 + x1) / 2, y, x1 - x0, 6, 0x2fb24a);
+    ROUTE.forEach((s, i) => {
+      const x = x0 + ((x1 - x0) * i) / (ROUTE.length - 1);
+      this.dots.push(this.add.circle(x, y, s.boss ? 11 : 8, 0xffffff).setStrokeStyle(4, s.boss ? 0xff4d4d : 0x2fb24a));
+      this.names.push(this.add.text(x, y + 18, s.name.length > 4 ? s.name.slice(0, 3) + '..' : s.name, { fontFamily: BODY, fontSize: '17px', fontStyle: '700', color: s.boss ? '#ff8a8a' : '#aab2bf' }).setOrigin(0.5, 0));
+    });
+    // 게이지
+    const bar = (yy: number, label: string, color: number) => {
+      this.add.text(32, yy - 11, label, { fontFamily: BODY, fontSize: '18px', fontStyle: '700', color: '#cfd5df' });
+      this.add.rectangle(150, yy, W - 182, 16, 0x000000, 0.45).setOrigin(0, 0.5);
+      return this.add.rectangle(150, yy, 0, 16, color).setOrigin(0, 0.5);
+    };
+    this.squeezeBar = bar(188, '압박', 0xff4d4d);
+    this.specialGlow = this.add.rectangle(150, 214, W - 182, 22, 0xffd23a, 0).setOrigin(0, 0.5);
+    this.specialBar = bar(214, '필살', 0xffb02e);
+    // 압박 위험 테두리
+    this.danger = this.add.rectangle(W / 2, H / 2, W - 12, H - 12).setStrokeStyle(24, 0xff2d2d).setAlpha(0);
+    // 회오리 버튼
+    this.btn = this.add.container(W / 2, H - 110).setVisible(false);
+    const b = this.add.rectangle(0, 0, 400, 110, 0xffd23a).setStrokeStyle(6, 0x1d1a24);
+    b.setInteractive({ useHandCursor: true });
+    b.on('pointerdown', (p: Phaser.Input.Pointer, _x: number, _y: number, e: Phaser.Types.Input.EventData) => {
+      e.stopPropagation();
+      (this.scene.get('game') as Game).startWhirl();
+    });
+    this.btn.add([this.add.rectangle(8, 10, 400, 110, 0x1d1a24), b, this.add.text(0, 0, '회오리 펀치', { fontFamily: DISPLAY, fontSize: '50px', color: '#1d1a24' }).setOrigin(0.5)]);
+    this.tweens.add({ targets: this.btn, scale: 1.06, yoyo: true, repeat: -1, duration: 380, ease: 'Sine.inOut' });
+
+    // 시작 안내
+    const tip = this.add.text(W / 2, H - 120, '탭 = 펀치\n꾹 눌렀다 떼면 = 주변 싹', { fontFamily: BODY, fontSize: '30px', fontStyle: '900', color: '#ffffff', align: 'center', backgroundColor: '#1d1a24cc', padding: { x: 28, y: 16 } }).setOrigin(0.5);
+    this.time.delayedCall(5000, () => this.tweens.add({ targets: tip, alpha: 0, duration: 400, onComplete: () => tip.destroy() }));
+
+    const ev = this.game.events;
+    const on = (n: string, f: (...a: any[]) => void) => { ev.on(n, f, this); this.events.once('shutdown', () => ev.off(n, f, this)); };
+    on('hud', this.onHud);
+    on('station', this.onStation);
+    on('bigtext', this.bigText);
+    on('cutin', this.cutin);
+    on('finish', this.onFinish);
+  }
+
+  onHud(h: { score: number; combo: number; squeeze: number; special: number; station: number; riding: boolean; whirl: boolean }) {
+    this.targetScore = h.score;
+    if (h.combo !== this.comboN) {
+      this.comboN = h.combo;
+      this.combo.setText(h.combo > 1 ? `${h.combo} 콤보` : '');
+      if (h.combo > 1) { this.combo.setScale(1.35); this.tweens.add({ targets: this.combo, scale: 1, duration: 160, ease: 'Back.out' }); }
+      this.combo.setColor(h.combo >= 30 ? '#ff3b2f' : h.combo >= 10 ? '#ff7a2c' : '#ffb02e');
+    }
+    const full = W - 182;
+    this.squeezeBar.width = (full * h.squeeze) / 100;
+    this.specialBar.width = (full * h.special) / 100;
+    this.specialGlow.setAlpha(h.special >= 100 ? 0.35 + 0.25 * Math.sin(this.time.now / 90) : 0);
+    this.danger.setAlpha(h.squeeze > 65 ? ((h.squeeze - 65) / 35) * (0.5 + 0.5 * Math.sin(this.time.now / 70)) : 0);
+    this.btn.setVisible(h.special >= 100 && !h.whirl);
+    this.dots.forEach((d, i) => {
+      const s = ROUTE[i];
+      const done = i < h.station, cur = i === h.station;
+      d.setFillStyle(done ? 0x2fb24a : cur ? (s.boss ? 0xff4d4d : 0x2fb24a) : 0xffffff);
+      d.setScale(cur ? (h.riding ? 1.25 + 0.15 * Math.sin(this.time.now / 120) : 1.6) : 1);
+      this.names[i].setColor(cur ? '#ffffff' : s.boss ? '#ff8a8a' : done ? '#6f7887' : '#aab2bf');
+    });
+  }
+
+  update() {
+    // 점수는 굴러가듯 올라간다
+    if (this.shownScore !== this.targetScore) {
+      this.shownScore += Math.ceil((this.targetScore - this.shownScore) * 0.25);
+      this.score.setText(String(this.shownScore));
+    }
+  }
+
+  onStation(s: { name: string; boss: boolean; open: boolean; final: boolean }) {
+    if (s.boss && s.open) return this.bossBanner(s.name);
+    const c = this.add.container(W / 2, 380);
+    const text = s.open ? `${s.name}역` : `이번 역은 ${s.name}`;
+    const sub = s.open ? '문이 열립니다' : s.boss ? '많은 승객이 탑승합니다' : s.final ? '내리실 역입니다' : '';
+    c.add(this.add.rectangle(0, 0, 560, sub ? 132 : 96, 0xffffff, 0.96).setStrokeStyle(5, s.boss ? 0xff4d4d : 0x2fb24a));
+    c.add(this.add.text(0, sub ? -20 : 0, text, { fontFamily: DISPLAY, fontSize: '50px', color: '#1d1a24' }).setOrigin(0.5));
+    if (sub) c.add(this.add.text(0, 34, sub, { fontFamily: BODY, fontSize: '24px', fontStyle: '700', color: s.boss ? '#d6332c' : '#5b6470' }).setOrigin(0.5));
+    c.setAlpha(0).setY(340);
+    this.tweens.add({ targets: c, alpha: 1, y: 380, duration: 200, ease: 'Back.out' });
+    this.tweens.add({ targets: c, alpha: 0, y: 360, delay: s.open ? 900 : 1500, duration: 220, onComplete: () => c.destroy() });
+  }
+
+  bossBanner(name: string) {
+    // 경고 띠 + 큰 역 이름
+    const c = this.add.container(W / 2, 470);
+    const band = this.add.rectangle(0, 0, W + 40, 220, 0xc21f26);
+    const stripes = this.add.graphics();
+    stripes.fillStyle(0xffd23a, 1);
+    for (let i = -10; i < 12; i++) { stripes.fillTriangle(i * 70 - 20, -110, i * 70 + 15, -110, i * 70 - 20, -80); }
+    for (let i = -10; i < 12; i++) { stripes.fillTriangle(i * 70 + 20, 110, i * 70 - 15, 110, i * 70 + 20, 80); }
+    stripes.fillRect(-W, -110, W * 2, 8); stripes.fillRect(-W, 102, W * 2, 8);
+    c.add([band, stripes,
+      this.add.text(0, -26, `${name}역`, { fontFamily: DISPLAY, fontSize: '96px', color: '#ffffff', stroke: '#5a0a0e', strokeThickness: 10 }).setOrigin(0.5),
+      this.add.text(0, 54, '승객이 몰려옵니다', { fontFamily: DISPLAY, fontSize: '40px', color: '#ffd23a' }).setOrigin(0.5)]);
+    c.setScale(1.8, 0).setAlpha(1);
+    this.tweens.add({ targets: c, scaleY: 1, scaleX: 1, duration: 220, ease: 'Back.out' });
+    this.tweens.add({ targets: c, alpha: 0, scaleY: 0, delay: 1300, duration: 200, onComplete: () => c.destroy() });
+  }
+
+  bigText(main: string, sub: string, color: string) {
+    const c = this.add.container(W / 2, FLOOR - 420);
+    c.add(this.add.text(0, 0, main, { fontFamily: DISPLAY, fontSize: '104px', color, stroke: '#1d1a24', strokeThickness: 14 }).setOrigin(0.5));
+    c.add(this.add.text(0, 90, sub, { fontFamily: DISPLAY, fontSize: '54px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5));
+    c.setScale(2.4).setAngle(-6).setAlpha(0);
+    this.tweens.add({ targets: c, scale: 1, alpha: 1, angle: -4, duration: 160, ease: 'Back.out' });
+    this.tweens.add({ targets: c, y: c.y - 60, alpha: 0, delay: 750, duration: 300, onComplete: () => c.destroy() });
+  }
+
+  cutin() {
+    // 필살기 컷인: 사선 띠가 화면을 가로지른다
+    const c = this.add.container(W / 2, 600).setAngle(-12);
+    const band = this.add.rectangle(0, 0, W * 1.8, 200, 0x101425);
+    const edge1 = this.add.rectangle(0, -100, W * 1.8, 10, 0x9fe8ff);
+    const edge2 = this.add.rectangle(0, 100, W * 1.8, 10, 0x9fe8ff);
+    const hero = this.add.image(-210, 30, 'h_charge').setScale(0.7).setTintFill(0x9fe8ff).setAlpha(0.35);
+    const t = this.add.text(60, 0, '회오리 펀치', { fontFamily: DISPLAY, fontSize: '92px', color: '#ffffff', stroke: '#2a7fd6', strokeThickness: 10 }).setOrigin(0.5);
+    c.add([band, edge1, edge2, hero, t]);
+    c.x = W * 1.6;
+    this.tweens.add({ targets: c, x: W / 2, duration: 140, ease: 'Cubic.out' });
+    this.tweens.add({ targets: t, x: 90, duration: 400 });
+    this.tweens.add({ targets: c, x: -W, delay: 420, duration: 140, ease: 'Cubic.in', onComplete: () => c.destroy() });
+  }
+
+  onFinish(reason: string) {
+    this.btn.setVisible(false);
+    const text = reason === 'arrived' ? '강남 하차 성공!' : '끼였다...';
+    const t = this.add.text(W / 2, 560, text, { fontFamily: DISPLAY, fontSize: '100px', color: reason === 'arrived' ? '#ffd23a' : '#ff4d4d', stroke: '#1d1a24', strokeThickness: 14 }).setOrigin(0.5).setScale(0);
+    this.tweens.add({ targets: t, scale: 1, duration: 300, ease: 'Back.out' });
+  }
+}

@@ -1,0 +1,36 @@
+export type Station = { name: string; boss?: boolean };
+export const ROUTE: Station[] = [
+  { name: '신림' }, { name: '봉천' }, { name: '서울대입구' }, { name: '사당', boss: true },
+  { name: '방배' }, { name: '서초' }, { name: '교대' }, { name: '강남', boss: true },
+];
+
+export const C = {
+  rideSeconds: 3.4,
+  doorSeconds: 2.8,
+  bossDoorSeconds: 4.4,
+  finalHoldSeconds: 4,
+  normalBoard: [3, 6],
+  bossBoard: [14, 24],
+  bossSpawnGap: 0.09,
+  rideSpawnGap: 1.7,
+  walkSpeed: [130, 250],
+  bossSpeedBoost: 1.35,
+  zoneHalf: 72,
+  squeezePerSec: 15,
+  squeezeQueueBonus: 0.18,
+  squeezeRecover: 9,
+  baseScore: 10,
+  comboBonus: 2,
+  comboTimeout: 3,
+  chargeDelay: 0.16,
+  fullCharge: 0.7,
+  chargeMin: 0.15,
+  shockRadius: [170, 470],
+  specialPerHit: 6,
+  whirlPullRadius: 380,
+  whirlHitRadius: 120,
+  whirlSeconds: 1.7,
+  gravity: 2600,
+  hitstop: 0.055,
+  hitstopShock: 0.09,
+};
