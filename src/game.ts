@@ -28,6 +28,9 @@ export class Game extends Phaser.Scene {
   heroPoseT = 0;
   heroDir: 1 | -1 = 1;
   heroLunge = 0;
+  heroX = 360;
+  heroReturnT = 0;
+  keys?: Record<string, Phaser.Input.Keyboard.Key>;
   // 시간
   hitstop = 0;
   slow = 1;
@@ -78,7 +81,7 @@ export class Game extends Phaser.Scene {
 
   init() {
     Object.assign(this, {
-      pax: [], heroPose: 'idle', heroPoseT: 0, heroDir: 1, heroLunge: 0, hitstop: 0, slow: 1, slowT: 0, time_: 0,
+      pax: [], heroPose: 'idle', heroPoseT: 0, heroDir: 1, heroLunge: 0, heroX: W / 2, heroReturnT: 0, hitstop: 0, slow: 1, slowT: 0, time_: 0,
       station: 0, phase: 'ride', phaseT: C.rideSeconds, toBoard: 0, spawnT: 0.8, doorOpen: 0,
       pressing: false, holdT: 0, charge: 0, pressHit: false, chargeTick: 0, whirlT: 0, whirlPhase: 'none', ghostT: 0, whooshT: 0,
       score: 0, combo: 0, comboT: 0, squeeze: 0, special: 0, stats: { hits: 0, misses: 0, maxCombo: 0, bestMulti: 0 }, over: false,
@@ -121,6 +124,8 @@ export class Game extends Phaser.Scene {
     this.energy.setPosition(W / 2, FLOOR);
 
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p));
+    // PC: A/D(←/→) 이동, 스페이스/J 펀치, K 회오리
+    this.keys = this.input.keyboard?.addKeys('A,D,LEFT,RIGHT,SPACE,J,K') as any;
     this.input.on('pointerup', () => this.onUp());
     this.input.on('pointerupoutside', () => this.onUp());
 
@@ -194,6 +199,7 @@ export class Game extends Phaser.Scene {
     const target = this.pick(p.worldX, p.worldY);
     this.pressHit = !!target;
     if (target) this.punch(target);
+    else if (Math.abs(p.worldX - this.heroX) > 60) { const d = p.worldX > this.heroX ? 1 : -1; this.dashTo(p.worldX, d); this.heroDir = d as 1 | -1; this.hero.setFlipX(d < 0); }
   }
 
   onUp() {
@@ -269,8 +275,41 @@ export class Game extends Phaser.Scene {
     this.dust.explode(5, p.x, p.y);
   }
 
+  keyPunch() {
+    if (this.over) return;
+    unlockAudio();
+    let best: Pax | null = null, bd = 300;
+    for (const p of this.pax) {
+      if (p.state !== 'walk') continue;
+      const d = (p.x - this.heroX) * this.heroDir;
+      if (d > -40 && d < bd) { bd = d; best = p; }
+    }
+    if (best) this.punch(best);
+    else { this.setHero('punch', 0.12); this.heroLunge = 20; this.combo = 0; this.stats.misses++; sfx.whoosh(0.2); }
+  }
+
+  // 돌진 펀치: 탭한 승객 앞까지 순간 돌진(잔상) → 때리고 → 잠시 뒤 가운데로 복귀
+  dashTo(x: number, dir: number) {
+    const from = this.heroX;
+    const dist = Math.abs(x - from);
+    if (dist > 30) {
+      const n = Math.min(5, 1 + Math.floor(dist / 60));
+      for (let i = 1; i <= n; i++) {
+        const gx = lerp(from, x, i / (n + 1));
+        const gh = this.add.image(gx, this.hero.y, 'h_punch').setOrigin(this.hero.originX, this.hero.originY)
+          .setScale(H_SCALE).setFlipX(dir < 0).setDepth(FLOOR + 4).setTintFill(0xfff1c2).setAlpha(0.15 + 0.35 * (i / n));
+        this.tweens.add({ targets: gh, alpha: 0, duration: 160 + i * 20, onComplete: () => gh.destroy() });
+      }
+      this.dust.explode(Math.min(6, 2 + Math.floor(dist / 80)), from, FLOOR);
+      if (dist > 160) sfx.whoosh(0.35);
+    }
+    this.heroX = Phaser.Math.Clamp(x, 70, W - 70);
+    this.heroReturnT = 0.5;
+  }
+
   punch(p: Pax) {
-    const dir = p.x >= W / 2 ? 1 : -1;
+    const dir = p.x >= this.heroX ? 1 : -1;
+    this.dashTo(p.x - dir * 78 * p.base, dir);
     this.heroDir = dir as 1 | -1;
     this.hero.setFlipX(dir < 0);
     this.setHero('punch', 0.14);
@@ -331,6 +370,7 @@ export class Game extends Phaser.Scene {
     unlockAudio();
     this.special = 0;
     this.pressing = false; this.charge = 0; this.energy.stop(); this.chargeRing.setVisible(false);
+    this.heroX = W / 2; this.hero.x = W / 2;
     this.whirlPhase = 'intro'; this.whirlT = 0.6; this.whirlPower = 0; this.whirlCaught = 0;
     this.setHero('charge'); this.hero.setFlipX(false);
     this.slow = 0.1; this.slowT = 0.6;
@@ -574,13 +614,21 @@ export class Game extends Phaser.Scene {
         const r = lerp(C.shockRadius[0], C.shockRadius[1], this.charge);
         this.chargeRing.setScale(r / 100).setStrokeStyle(6 / (r / 100), this.charge >= 1 ? 0xff3b2f : 0xffd23a, 0.5 + this.charge * 0.5);
         this.dim.setAlpha(this.charge * 0.3);
-        this.hero.x = W / 2 + rand(-1, 1) * this.charge * 4;
+        this.heroX = lerp(this.heroX, W / 2, 0.35);
+        this.hero.x = this.heroX + rand(-1, 1) * this.charge * 4;
         this.chargeTick -= raw;
         if (this.chargeTick <= 0) { this.chargeTick = 0.11; sfx.charge(this.charge); }
         if (this.charge >= 1 && prev < 1) { this.cameras.main.flash(60, 255, 80, 40); vibrate(20); }
       }
     }
 
+    if (this.keys && this.whirlPhase === 'none') {
+      const k = this.keys;
+      const mv = (k.D.isDown || k.RIGHT.isDown ? 1 : 0) - (k.A.isDown || k.LEFT.isDown ? 1 : 0);
+      if (mv) { this.heroX = Phaser.Math.Clamp(this.heroX + mv * 560 * raw, 70, W - 70); this.heroReturnT = 0.6; this.heroDir = mv as 1 | -1; this.hero.setFlipX(mv < 0); }
+      if (Phaser.Input.Keyboard.JustDown(k.SPACE) || Phaser.Input.Keyboard.JustDown(k.J)) this.keyPunch();
+      if (Phaser.Input.Keyboard.JustDown(k.K)) this.startWhirl();
+    }
     // 회오리 연출은 실시간 타이머
     if (this.whirlPhase === 'intro') {
       this.whirlT -= raw;
@@ -732,7 +780,9 @@ export class Game extends Phaser.Scene {
     if (!(this.pressing && this.charge > 0) && this.whirlPhase === 'none') {
       const breathe = this.heroPose === 'idle' ? Math.sin(this.time_ * 4) * 0.012 : 0;
       this.hero.setScale(H_SCALE * (1 - breathe), H_SCALE * (1 + breathe));
-      this.hero.x = W / 2 + this.heroDir * this.heroLunge;
+      if (this.heroReturnT > 0) this.heroReturnT -= raw;
+      else this.heroX = lerp(this.heroX, W / 2, 1 - Math.exp(-6 * raw));
+      this.hero.x = this.heroX + this.heroDir * this.heroLunge;
     }
   }
 

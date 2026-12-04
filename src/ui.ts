@@ -61,7 +61,7 @@ export class UI extends Phaser.Scene {
     this.tweens.add({ targets: this.btn, scale: 1.06, yoyo: true, repeat: -1, duration: 380, ease: 'Sine.inOut' });
 
     // 시작 안내
-    const tip = this.add.text(W / 2, H - 120, '탭 = 펀치\n꾹 눌렀다 떼면 = 주변 싹', { fontFamily: BODY, fontSize: '30px', fontStyle: '900', color: '#ffffff', align: 'center', backgroundColor: '#1d1a24cc', padding: { x: 28, y: 16 } }).setOrigin(0.5);
+    const tip = this.add.text(W / 2, H - 120, '탭한 승객에게 돌진 펀치\n꾹 눌렀다 떼면 = 주변 싹', { fontFamily: BODY, fontSize: '30px', fontStyle: '900', color: '#ffffff', align: 'center', backgroundColor: '#1d1a24cc', padding: { x: 28, y: 16 } }).setOrigin(0.5);
     this.time.delayedCall(5000, () => this.tweens.add({ targets: tip, alpha: 0, duration: 400, onComplete: () => tip.destroy() }));
 
     const ev = this.game.events;
