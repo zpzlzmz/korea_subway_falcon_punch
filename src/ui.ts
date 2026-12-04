@@ -70,6 +70,7 @@ export class UI extends Phaser.Scene {
     on('station', this.onStation);
     on('bigtext', this.bigText);
     on('cutin', this.cutin);
+    on('chief', this.chiefBanner);
     on('finish', this.onFinish);
   }
 
@@ -138,6 +139,18 @@ export class UI extends Phaser.Scene {
     c.setScale(1.8, 0).setAlpha(1);
     this.tweens.add({ targets: c, scaleY: 1, scaleX: 1, duration: 220, ease: 'Back.out' });
     this.tweens.add({ targets: c, alpha: 0, scaleY: 0, delay: 1300, duration: 200, onComplete: () => c.destroy() });
+  }
+
+  chiefBanner(name: string, n: number) {
+    const c = this.add.container(W / 2, 560);
+    const band = this.add.rectangle(0, 0, W + 60, 150, 0x1d1a24, 0.92).setAngle(-3);
+    const edge = this.add.rectangle(0, 72, W + 60, 8, n === 2 ? 0x9fe8ff : 0xff3b2f).setAngle(-3);
+    const t1 = this.add.text(0, -30, n === 2 ? '부보스 등장' : 'BOSS', { fontFamily: DISPLAY, fontSize: '34px', color: n === 2 ? '#9fe8ff' : '#ff3b2f' }).setOrigin(0.5).setAngle(-3);
+    const t2 = this.add.text(0, 22, name, { fontFamily: DISPLAY, fontSize: '62px', color: '#ffffff', stroke: '#000000', strokeThickness: 8 }).setOrigin(0.5).setAngle(-3);
+    c.add([band, edge, t1, t2]);
+    c.x = W * 1.6;
+    this.tweens.add({ targets: c, x: W / 2, duration: 180, ease: 'Cubic.out' });
+    this.tweens.add({ targets: c, x: -W, delay: 1400, duration: 180, ease: 'Cubic.in', onComplete: () => c.destroy() });
   }
 
   bigText(main: string, sub: string, color: string) {

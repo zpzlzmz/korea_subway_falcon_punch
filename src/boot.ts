@@ -6,7 +6,11 @@ import META from './sprites.json';
 import { GLYPHS } from './glyphs';
 
 // AI 생성 스프라이트(크로마키로 배경 제거한 webp). 빌드 때 base64로 번들에 들어간다.
-const SPRITES = import.meta.glob('./sprites/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
+const SPRITES = {
+  ...(import.meta.glob('./sprites/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>),
+  // 이펙트: Kenney Particle Pack (CC0) 흰색 텍스처 → 게임에서 색을 입혀 ADD로 겹친다
+  ...(import.meta.glob('./fx/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>),
+};
 const META_: Record<string, { ox: number; oy: number }> = META as any;
 // 텍스처를 바꿀 때마다 그 스프라이트의 발 위치를 기준점으로 맞춘다
 const origSetTexture = Phaser.GameObjects.Image.prototype.setTexture;

@@ -14,7 +14,7 @@ export const DISPLAY = '"Black Han Sans", "Noto Sans KR", sans-serif';
 type PState = 'walk' | 'orbit' | 'hit' | 'fly' | 'splat' | 'gone';
 interface Pax {
   img: Phaser.GameObjects.Image;
-  look: number; x: number; y: number; vx: number; vy: number; rot: number; vrot: number;
+  tk: string; chief: number; hp: number; maxHp: number; stun: number; x: number; y: number; vx: number; vy: number; rot: number; vrot: number;
   base: number; state: PState; facing: 1 | -1; pressing: boolean; t: number; pending?: { vx: number; vy: number; vrot: number }; bounced: boolean; seed: number;
   oa: number; orr: number; oh: number; ohMax: number;
 }
@@ -101,6 +101,7 @@ export class Game extends Phaser.Scene {
     this.chargeRing = this.add.ellipse(W / 2, FLOOR + 4, 200, 60).setStrokeStyle(6, 0xffd23a).setDepth(FLOOR - 1).setVisible(false);
     this.hero = this.add.image(W / 2, FLOOR + 6, 'h_idle').setScale(H_SCALE).setDepth(FLOOR + 5);
     this.tornBack = this.add.graphics().setDepth(FLOOR - 75);
+    this.bars = this.add.graphics().setDepth(2090);
     this.tornFront = this.add.graphics().setDepth(1402);
 
     this.dim = this.add.rectangle(W / 2, H / 2, W * 2, H * 2, 0x0b0d1a).setAlpha(0).setDepth(900);
@@ -251,13 +252,14 @@ export class Game extends Phaser.Scene {
   impact(p: Pax, dir: number, power: number, sound = true) {
     // 맞는 순간: 하얗게 번쩍 + 찌그러짐 → 히트스톱 동안 유지 → 날아감
     p.state = 'hit'; p.pressing = false; p.t = 0;
-    p.img.setTexture(`p${p.look}_hit`).setTintFill(0xffffff);
+    p.img.setTexture(`${p.tk}_hit`).setTintFill(0xffffff);
     p.img.setScale(P_SCALE * p.base * 1.22 * (p.facing), P_SCALE * p.base * 0.84);
     p.pending = { vx: dir * rand(900, 1300) * power, vy: -rand(700, 1150) * power, vrot: dir * rand(700, 1300) * power };
     const hx = p.x - dir * 30 * p.base, hy = p.y - 130 * p.base;
     const s = this.add.image(hx, hy, 'spark').setDepth(2001).setScale(0.25 * power).setRotation(Math.random() * 6);
     this.tweens.add({ targets: s, scale: 0.85 * Math.min(1.4, power), alpha: { from: 1, to: 0 }, duration: 160, ease: 'Quad.out', onComplete: () => s.destroy() });
     this.sparks.explode(Math.round(10 * power), hx, hy);
+    this.hitFx(hx, hy, dir, Math.min(1.5, power));
     // 속도선
     for (let i = 0; i < 3; i++) {
       const st = this.add.image(hx + dir * rand(30, 70), hy + rand(-40, 40), 'streak').setDepth(2000).setScale(dir * rand(0.8, 1.4), 1).setAlpha(0.9);
@@ -270,7 +272,7 @@ export class Game extends Phaser.Scene {
     if (!p.pending) return;
     p.vx = p.pending.vx; p.vy = p.pending.vy; p.vrot = p.pending.vrot; p.pending = undefined;
     p.state = 'fly'; p.t = 0;
-    p.img.clearTint().setTexture(`p${p.look}_fly`);
+    p.img.clearTint().setTexture(`${p.tk}_fly`);
     p.img.setScale(P_SCALE * p.base * p.facing, P_SCALE * p.base);
     this.dust.explode(5, p.x, p.y);
   }
@@ -301,6 +303,8 @@ export class Game extends Phaser.Scene {
         this.tweens.add({ targets: gh, alpha: 0, duration: 160 + i * 20, onComplete: () => gh.destroy() });
       }
       this.dust.explode(Math.min(6, 2 + Math.floor(dist / 80)), from, FLOOR);
+      const tr = this.fx('trace_01', (from + x) / 2, this.hero.y - 110, { tint: 0xfff1c2, from: 1, to: 1, dur: 180, alpha: 0.8, rot: Math.PI / 2, depth: FLOOR + 3 });
+      tr.setScale(0.6, dist / 200);
       if (dist > 160) sfx.whoosh(0.35);
     }
     this.heroX = Phaser.Math.Clamp(x, 70, W - 70);
@@ -315,8 +319,9 @@ export class Game extends Phaser.Scene {
     this.setHero('punch', 0.14);
     this.heroLunge = 26;
     const g = this.award(1, 1);
-    this.impact(p, dir, 1);
-    this.hitstop = C.hitstop + Math.min(0.04, this.combo * 0.002);
+    if (p.chief >= 0) this.bossHit(p, dir, 1);
+    else this.impact(p, dir, 1);
+    this.hitstop = Math.max(this.hitstop, C.hitstop + Math.min(0.04, this.combo * 0.002));
     this.cameras.main.shake(90, 0.007);
     vibrate(18);
     if (this.combo > 1 && this.combo % 5 === 0) sfx.combo(this.combo / 5);
@@ -333,18 +338,43 @@ export class Game extends Phaser.Scene {
     const ring = this.add.image(W / 2, FLOOR - 10, 'ring').setDepth(FLOOR + 8).setScale(0.1, 0.035).setBlendMode(Phaser.BlendModes.ADD);
     this.tweens.add({ targets: ring, scaleX: (radius * 2) / 400 * 1.15, scaleY: (radius * 2) / 400 * 0.4, alpha: { from: 1, to: 0 }, duration: 420, ease: 'Cubic.out', onComplete: () => ring.destroy() });
     this.dust.explode(26, W / 2, FLOOR);
+    this.fx('circle_05', this.heroX, FLOOR - 60, { tint: 0xffd23a, from: 0.2, to: (radius * 2) / 256, dur: 420, sx: 1 });
+    this.fx('light_02', this.heroX, FLOOR - 100, { tint: 0xfff3c0, from: 0.4, to: 2.2, dur: 380 });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI;
+      this.fx(['smoke_01', 'smoke_04', 'smoke_07'][i % 3], this.heroX + Math.cos(a) * 60 * (i % 2 ? 1 : -1), FLOOR - 10, { tint: 0xe9e2d0, from: 0.4, to: 1.4, dur: 600, alpha: 0.7, add: false, depth: FLOOR + 9, rot: Math.random() * 6 });
+    }
     this.cameras.main.flash(130, 255, 255, 255);
     this.cameras.main.shake(320, 0.012 + ch * 0.012);
     sfx.boom();
     vibrate(caught.length >= 4 ? [50, 30, 80] : 40);
     if (caught.length) {
-      caught.forEach((p, i) => this.impact(p, p.x >= W / 2 ? 1 : -1, 1.1 + ch * 0.5, i < 3));
+      caught.forEach((p, i) => p.chief >= 0 ? this.bossHit(p, p.x >= W / 2 ? 1 : -1, 2 + Math.round(ch * 2)) : this.impact(p, p.x >= W / 2 ? 1 : -1, 1.1 + ch * 0.5, i < 3));
       const g = this.award(caught.length, 2);
-      this.hitstop = C.hitstopShock;
-      this.slowMo(0.22, 0.45);
+      this.hitstop = Math.max(this.hitstop, C.hitstopShock);
+      if (this.slowT <= 0) this.slowMo(0.22, 0.45);
       this.game.events.emit('bigtext', caught.length > 1 ? `${caught.length}명 한방!` : '퍽!', `+${g}`, caught.length >= 6 ? '#ff3b2f' : '#ffd23a');
     }
     this.emitHud();
+  }
+
+  // 파티클 텍스처 한 장을 커지며 사라지게 (Kenney Particle Pack)
+  fx(key: string, x: number, y: number, o: { tint?: number; from?: number; to?: number; dur?: number; rot?: number; spin?: number; alpha?: number; depth?: number; add?: boolean; flip?: number; sx?: number } = {}) {
+    const img = this.add.image(x, y, 'fx_' + key).setDepth(o.depth ?? 2002).setTint(o.tint ?? 0xffffff).setAlpha(o.alpha ?? 1)
+      .setRotation(o.rot ?? 0).setScale((o.from ?? 0.2) * (o.flip ?? 1) * (o.sx ?? 1), o.from ?? 0.2);
+    if (o.add !== false) img.setBlendMode(Phaser.BlendModes.ADD);
+    const to = o.to ?? 1;
+    this.tweens.add({ targets: img, scaleX: to * (o.flip ?? 1) * (o.sx ?? 1), scaleY: to, alpha: 0, rotation: (o.rot ?? 0) + (o.spin ?? 0), duration: o.dur ?? 260, ease: 'Cubic.out', onComplete: () => img.destroy() });
+    return img;
+  }
+
+  hitFx(x: number, y: number, dir: number, power: number) {
+    const stars = ['star_04', 'star_05', 'star_06', 'star_07', 'star_08'];
+    this.fx(stars[Math.floor(Math.random() * stars.length)], x, y, { tint: 0xfff0a0, from: 0.3 * power, to: 1.1 * power, dur: 200, rot: Math.random() * 6 });
+    this.fx('circle_02', x, y, { tint: 0xffffff, from: 0.1, to: 0.9 * power, dur: 240, alpha: 0.9 });
+    const slashes = ['slash_01', 'slash_02', 'slash_03', 'slash_04'];
+    this.fx(slashes[Math.floor(Math.random() * 4)], x - dir * 20, y, { tint: 0xffd36a, from: 0.5, to: 0.95 * power, dur: 180, flip: dir, rot: dir * rand(-0.4, 0.4) });
+    this.fx(['spark_01', 'spark_04', 'spark_05'][Math.floor(Math.random() * 3)], x, y, { tint: 0xff9a3c, from: 0.4, to: 1.2 * power, dur: 260, rot: Math.random() * 6 });
   }
 
   // 만화 의성어: 콤보가 오를수록 크고 빨갛게
@@ -454,7 +484,7 @@ export class Game extends Phaser.Scene {
     p.y = r.y + Math.sin(p.oa) * (p.orr * 0.2 + 6) + 70 * p.base;
     const front = Math.sin(p.oa) > 0;
     const sc = P_SCALE * p.base * (front ? 1 : 0.86);
-    p.img.setTexture(`p${p.look}_fly`).setScale(sc * p.facing, sc).setPosition(p.x, p.y)
+    p.img.setTexture(`${p.tk}_fly`).setScale(sc * p.facing, sc).setPosition(p.x, p.y)
       .setRotation(p.oa * 2.2 + p.seed).setDepth(front ? 1400 : FLOOR - 70);
     p.img.setTint(front ? 0xffffff : 0xb7c6d8);
   }
@@ -475,6 +505,12 @@ export class Game extends Phaser.Scene {
       this.tweens.add({ targets: gh, alpha: 0, duration: 140, onComplete: () => gh.destroy() });
     }
     this.drawTornado();
+    this.twirlT -= dt;
+    if (this.twirlT <= 0) {
+      this.twirlT = 0.07;
+      const tw = ['twirl_01', 'twirl_02', 'twirl_03'][Math.floor(Math.random() * 3)];
+      this.fx(tw, W / 2, FLOOR - rand(120, 420), { tint: 0x9fe8ff, from: 1.0, to: 2.2, dur: 300, rot: Math.random() * 6, spin: 4, alpha: 0.7, sx: 1, depth: FLOOR + 6 }).setScale(1.0, 0.35);
+    }
     this.papers.forEach((pp) => {
       pp.a += pp.sp * dt; pp.h = (pp.h + 180 * dt) % 640;
       const r = this.tornadoAt(pp.h / 640);
@@ -494,6 +530,12 @@ export class Game extends Phaser.Scene {
       const pull = 300 + (1 - Math.min(1, Math.abs(d) / 500)) * 700;
       p.x -= Math.sign(d) * pull * dt;
       p.img.setRotation(-Math.sign(d) * 0.25); // 끌려가며 휘청
+      if (p.chief >= 0) {
+        // 보스는 안 딸려 올라가고 버티면서 계속 맞는다
+        p.stun -= dt;
+        if (Math.abs(p.x - cx) < 200 && p.stun <= -0.12) { this.bossHit(p, d >= 0 ? 1 : -1, 1, caught < 1); caught++; }
+        continue;
+      }
       if (Math.abs(p.x - cx) < 150) {
         p.state = 'orbit'; p.oa = d >= 0 ? 0.2 : Math.PI - 0.2; p.orr = Math.abs(d); p.oh = 20; p.ohMax = rand(260, 600);
         const hx = p.x, hy = p.y - 150 * p.base;
@@ -532,6 +574,8 @@ export class Game extends Phaser.Scene {
     this.papers = [];
     this.cameras.main.flash(180, 255, 255, 255);
     this.cameras.main.shake(450, 0.024);
+    this.fx('flare_01', W / 2, FLOOR - 300, { tint: 0xcff6ff, from: 0.5, to: 4, dur: 600, spin: 2 });
+    this.fx('magic_02', W / 2, FLOOR - 300, { tint: 0x9fe8ff, from: 0.5, to: 3.5, dur: 700, spin: -2 });
     sfx.boom(); this.time.delayedCall(90, () => sfx.boom());
     vibrate([60, 40, 120]);
     for (let i = 0; i < 2; i++) {
@@ -545,7 +589,7 @@ export class Game extends Phaser.Scene {
       const dir = Math.cos(a) >= 0 ? 1 : -1;
       p.pending = { vx: Math.cos(a) * rand(1500, 2200) + dir * 300, vy: -rand(500, 1300), vrot: dir * rand(900, 1600) };
     });
-    rest.forEach((p, i) => this.impact(p, p.x >= W / 2 ? 1 : -1, 1.5, i < 2));
+    rest.forEach((p, i) => p.chief >= 0 ? this.bossHit(p, p.x >= W / 2 ? 1 : -1, 6) : this.impact(p, p.x >= W / 2 ? 1 : -1, 1.5, i < 2));
     const n = orbit.length + rest.length;
     if (n) { const sp = this.special; this.award(n, 2.5); this.special = sp; } // 필살 게이지는 회오리로 다시 차지 않게
     this.hitstop = 0.14;
@@ -555,9 +599,11 @@ export class Game extends Phaser.Scene {
     this.emitHud();
   }
   whirlPower = 0;
+  twirlT = 0;
   whirlCaught = 0;
   papers: { img: Phaser.GameObjects.Image; a: number; r: number; h: number; sp: number }[] = [];
   tornBack!: Phaser.GameObjects.Graphics;
+  bars!: Phaser.GameObjects.Graphics;
   tornFront!: Phaser.GameObjects.Graphics;
 
   popup(x: number, y: number, text: string, color: string, size: number) {
@@ -573,13 +619,69 @@ export class Game extends Phaser.Scene {
     const base = lerp(0.88, 1.12, depth) * K;
     const prog = this.station / (ROUTE.length - 1);
     const speed = lerp(C.walkSpeed[0], C.walkSpeed[1], prog) * rand(0.8, 1.2) * (boss ? C.bossSpeedBoost : 1);
-    const look = Math.floor(Math.random() * 5);
+    const tk = `p${Math.floor(Math.random() * 5)}`;
     const x = fromLeft ? -rand(40, 140) : W + rand(40, 140);
     const y = FLOOR + lerp(-40, 60, depth);
-    const img = this.add.image(x, y, `p${look}_stand`);
+    const img = this.add.image(x, y, `${tk}_walkA`);
     const facing: 1 | -1 = fromLeft ? 1 : -1;
     img.setScale(P_SCALE * base * facing, P_SCALE * base);
-    this.pax.push({ img, look, x, y, vx: fromLeft ? speed : -speed, vy: 0, rot: 0, vrot: 0, base, state: 'walk', facing, pressing: false, t: 0, bounced: false, seed: Math.random() * 10, oa: 0, orr: 0, oh: 0, ohMax: 0 });
+    this.pax.push({ img, tk, chief: -1, hp: 1, maxHp: 1, stun: 0, x, y, vx: fromLeft ? speed : -speed, vy: 0, rot: 0, vrot: 0, base, state: 'walk', facing, pressing: false, t: 0, bounced: false, seed: Math.random() * 10, oa: 0, orr: 0, oh: 0, ohMax: 0 });
+  }
+
+  // 보스 등장: 반대편 문에서 천천히 걸어온다. 체력바가 있고 여러 대 맞아야 쓰러진다
+  spawnChief(n: number) {
+    const cfg = C.chiefs[n];
+    const fromLeft = Math.random() < 0.5;
+    const x = fromLeft ? -40 : W + 40;
+    const y = FLOOR + 75; // 맨 앞줄
+    const base = K * cfg.scale;
+    const facing: 1 | -1 = fromLeft ? 1 : -1;
+    const tk = `b${n}`;
+    const img = this.add.image(x, y, `${tk}_walkA`).setScale(P_SCALE * base * facing, P_SCALE * base);
+    this.pax.push({ img, tk, chief: n, hp: cfg.hp, maxHp: cfg.hp, stun: 0, x, y, vx: fromLeft ? cfg.speed : -cfg.speed, vy: 0, rot: 0, vrot: 0, base, state: 'walk', facing, pressing: false, t: 0, bounced: false, seed: Math.random() * 10, oa: 0, orr: 0, oh: 0, ohMax: 0 });
+    this.game.events.emit('chief', cfg.name, n);
+    this.cameras.main.shake(300, 0.008);
+    sfx.boom();
+  }
+
+  chiefAlive() { return this.pax.some((p) => p.chief >= 0 && (p.state === 'walk' || p.state === 'orbit')); }
+
+  bossHit(p: Pax, dir: number, dmg: number, sound = true) {
+    p.hp -= dmg;
+    if (p.hp <= 0) return this.bossKO(p, dir);
+    p.stun = 0.22;
+    p.x = Phaser.Math.Clamp(p.x + dir * 46, 40, W - 40);
+    p.img.setTexture(`${p.tk}_hit`).setTintFill(0xffffff);
+    this.time.delayedCall(70, () => p.img.active && p.img.clearTint());
+    const hx = p.x - dir * 30 * p.base, hy = p.y - 170 * p.base;
+    const sp = this.add.image(hx, hy, 'spark').setDepth(2001).setScale(0.3).setRotation(Math.random() * 6);
+    this.tweens.add({ targets: sp, scale: 1, alpha: { from: 1, to: 0 }, duration: 160, ease: 'Quad.out', onComplete: () => sp.destroy() });
+    this.sparks.explode(12, hx, hy);
+    this.hitFx(hx, hy, dir, 1.3);
+    if (sound) sfx.punch(1.1);
+    this.cameras.main.shake(110, 0.009);
+  }
+
+  bossKO(p: Pax, dir: number) {
+    const cfg = C.chiefs[p.chief];
+    p.hp = 0;
+    this.impact(p, dir, 2.2);
+    p.pending = { vx: dir * 1900, vy: -1500, vrot: dir * 900 };
+    this.hitstop = 0.24;
+    this.slowMo(0.15, 1.0);
+    this.cameras.main.flash(200, 255, 255, 255);
+    this.cameras.main.shake(600, 0.03);
+    const kx = p.x, ky = p.y - 160 * p.base;
+    this.fx('light_02', kx, ky, { tint: 0xffe08a, from: 0.5, to: 3.2, dur: 700 });
+    this.fx('flare_01', kx, ky, { tint: 0xffffff, from: 0.4, to: 2.6, dur: 600, spin: 1 });
+    this.fx('circle_05', kx, ky, { tint: 0xff6a3c, from: 0.2, to: 3, dur: 600 });
+    this.cameras.main.zoomTo(RES * 1.18, 80, 'Quad.easeOut', true);
+    this.time.delayedCall(400, () => this.cameras.main.zoomTo(RES, 400, 'Quad.easeOut', true));
+    sfx.boom(); this.time.delayedCall(120, () => sfx.boom());
+    vibrate([80, 40, 160]);
+    this.score += cfg.bonus;
+    this.special = Math.min(100, this.special + 40);
+    this.game.events.emit('bigtext', 'K.O.!', `${cfg.name} 격파 +${cfg.bonus}`, '#ff3b2f');
   }
 
   openDoors() {
@@ -594,6 +696,7 @@ export class Game extends Phaser.Scene {
     this.doorLights.forEach((l) => l.setFillStyle(st.boss ? 0xff9f8a : 0xfff2b8));
     sfx.chime(!!st.boss);
     if (st.boss) this.cameras.main.shake(400, 0.006);
+    if (st.chief !== undefined) this.time.delayedCall(900, () => !this.over && this.spawnChief(st.chief!));
     this.game.events.emit('station', this.stationInfo(true));
   }
 
@@ -684,7 +787,7 @@ export class Game extends Phaser.Scene {
         this.spawn(!!st.boss); this.toBoard--;
         this.spawnT = st.boss ? C.bossSpawnGap * rand(0.5, 1.5) : rand(0.35, 0.6);
       }
-      if (this.phaseT <= 0) {
+      if (this.phaseT <= 0 && !this.chiefAlive()) {
         if (this.phase === 'final') return this.finish('arrived');
         this.station++; this.phase = 'ride'; this.phaseT = C.rideSeconds; this.spawnT = 1;
         this.drawWindows('ride');
@@ -693,13 +796,39 @@ export class Game extends Phaser.Scene {
     }
   }
 
+  // 킥라니: 빠르게 돌진 → 들이받고(압박 +) 튕겨 나갔다가 다시 돌진
+  stepKick(p: Pax, dt: number) {
+    const cx = W / 2;
+    const toward = Math.sign(cx - p.x) || 1;
+    if (p.vy === 0) p.vy = 1; // 1: 돌진, -1: 후퇴
+    if (p.vy > 0) {
+      p.x += toward * 520 * dt;
+      p.facing = toward as 1 | -1;
+      if (Math.abs(p.x - cx) < 110) {
+        this.squeeze = Math.min(100, this.squeeze + 9);
+        this.cameras.main.shake(160, 0.012); sfx.bonk(); vibrate(30);
+        this.hero.setTint(0xff9a9a); this.time.delayedCall(120, () => this.hero.clearTint());
+        p.vy = -1;
+      }
+    } else {
+      p.x -= toward * 380 * dt;
+      p.facing = -toward as 1 | -1;
+      if (Math.abs(p.x - cx) > 300) p.vy = 1;
+    }
+    p.x = Phaser.Math.Clamp(p.x, 30, W - 30);
+    p.pressing = false;
+  }
+
   stepPax(dt: number) {
     const cx = W / 2;
     const sides: Pax[][] = [[], []];
     for (const p of this.pax) {
       p.t += dt;
-      if (p.state === 'walk') sides[p.x < cx ? 0 : 1].push(p);
-      else if (p.state === 'fly' || p.state === 'splat') {
+      if (p.state === 'walk') {
+        if (p.stun > 0) { p.stun -= dt; continue; } // 맞고 휘청이는 중엔 멈춤
+        if (p.chief === 2) { this.stepKick(p, dt); continue; }
+        sides[p.x < cx ? 0 : 1].push(p);
+      } else if (p.state === 'fly' || p.state === 'splat') {
         p.vy += C.gravity * dt;
         p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vrot * dt;
         // 벽(문)에 부딪히면 철퍽
@@ -725,12 +854,14 @@ export class Game extends Phaser.Scene {
         const half = 46 * p.base;
         const my = stop + half;
         const next = Math.abs(p.x - cx) - Math.abs(p.vx) * dt;
-        if (next <= my) { p.x = cx + sign * my; p.pressing = i === 0; queued++; }
+        if (next <= my) { p.x = cx + sign * my; p.pressing = i === 0; queued += p.chief >= 0 ? C.chiefs[p.chief].press : 1; }
         else { p.x += p.vx * dt; p.pressing = false; }
         stop = Math.max(stop, Math.abs(p.x - cx) - half) + half * 1.15;
       });
       if (queued) rate += C.squeezePerSec * (1 + C.squeezeQueueBonus * (queued - 1));
     });
+    // 보스는 군중 뒤에 묻혀 화면 밖에 걸리지 않게
+    for (const p of this.pax) if (p.chief >= 0 && p.state === 'walk' && p.t > 1.2) p.x = Phaser.Math.Clamp(p.x, 110, W - 110);
     if (rate && this.whirlPhase === 'none') this.squeeze += rate * dt;
     else this.squeeze -= C.squeezeRecover * dt;
     this.squeeze = Phaser.Math.Clamp(this.squeeze, 0, 100);
@@ -743,10 +874,19 @@ export class Game extends Phaser.Scene {
   renderScene(dt: number, raw: number) {
     for (const p of this.pax) {
       p.img.setPosition(p.x, p.y);
+      if (p.state === 'walk' && p.chief >= 0) {
+        if (p.stun <= 0) {
+          const s2 = Math.sin(this.time_ * (p.chief === 2 ? 18 : 7) + p.seed);
+          p.img.setTexture(`${p.tk}_${p.pressing ? 'press' : s2 > 0 ? 'walkA' : 'walkB'}`);
+        }
+        const sc = P_SCALE * p.base;
+        p.img.setScale(sc * p.facing, sc).setRotation(0).setDepth(p.y + 1);
+        continue;
+      }
       if (p.state === 'walk') {
         const s = Math.sin(this.time_ * 10 + p.seed);
         const tex = p.pressing ? 'press' : s > 0.35 ? 'walkA' : s < -0.35 ? 'walkB' : 'stand';
-        p.img.setTexture(`p${p.look}_${tex}`);
+        p.img.setTexture(`${p.tk}_${tex}`);
         p.img.y = p.y - (p.pressing ? 0 : Math.abs(s) * 5);
         p.img.setRotation(p.pressing ? p.facing * 0.06 * Math.sin(this.time_ * 30) : 0);
         p.img.setDepth(p.y);
@@ -760,6 +900,15 @@ export class Game extends Phaser.Scene {
         }
         if (p.state === 'splat') p.img.setAlpha(Math.max(0, 1 - p.t * 1.2));
       }
+    }
+    // 보스 체력바
+    this.bars.clear();
+    for (const p of this.pax) {
+      if (p.chief < 0 || p.state !== 'walk') continue;
+      const bw = 150, bx = p.x - bw / 2, by = p.y - p.img.displayHeight * p.img.originY - 30;
+      this.bars.fillStyle(0x1d1a24, 1).fillRoundedRect(bx - 4, by - 4, bw + 8, 22, 8);
+      this.bars.fillStyle(0x4a1010, 1).fillRoundedRect(bx, by, bw, 14, 6);
+      this.bars.fillStyle(p.stun > 0.12 ? 0xffffff : 0xff3b2f, 1).fillRoundedRect(bx, by, Math.max(4, (bw * p.hp) / p.maxHp), 14, 6);
     }
     // 창밖 불빛
     this.streaks.forEach((r) => { r.x -= 900 * dt; if (r.x < -80) { r.x = WIN.w + rand(0, 80); r.width = rand(30, 80); } });
