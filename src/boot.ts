@@ -3,6 +3,7 @@ import { sparkSVG, dotSVG, ringSVG, streakSVG, starSVG, arcSVG, paperSVG } from 
 import { strapSVG, doorSVG } from './bg';
 import { RES, baseCam } from './res';
 import META from './sprites.json';
+import { GLYPHS } from './glyphs';
 
 // AI 생성 스프라이트(크로마키로 배경 제거한 webp). 빌드 때 base64로 번들에 들어간다.
 const SPRITES = import.meta.glob('./sprites/*.webp', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
@@ -54,8 +55,13 @@ export class Boot extends Phaser.Scene {
         const go = () => this.scene.start('title');
         // 폰트가 늦게 오면 기다리지 않는다
         Promise.race([
-          (document as any).fonts?.load?.('48px "Black Han Sans"') ?? Promise.resolve(),
-          new Promise((r) => setTimeout(r, 1500)),
+          // 한글 웹폰트는 글자 범위별로 쪼개져 있어서, 실제로 쓰는 글자를 넘겨야 그 조각까지 받는다
+          Promise.all([
+            (document as any).fonts?.load?.('48px "Black Han Sans"', GLYPHS),
+            (document as any).fonts?.load?.('700 24px "Noto Sans KR"', GLYPHS),
+            (document as any).fonts?.load?.('900 24px "Noto Sans KR"', GLYPHS),
+          ]),
+          new Promise((r) => setTimeout(r, 4000)),
         ]).then(go, go);
       }
     };

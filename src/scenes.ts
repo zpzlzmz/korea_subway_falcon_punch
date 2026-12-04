@@ -34,9 +34,16 @@ export class Title extends Phaser.Scene {
       this.tweens.add({ targets: p, angle: a + (i % 2 ? 20 : -20), y: y - 14, yoyo: true, repeat: -1, duration: 600 + i * 120, ease: 'Sine.inOut' });
     });
     this.add.image(W / 2 + 150, H - 580, 'spark').setScale(0.9).setAlpha(0.95);
-    this.add.text(W / 2, 200, '출근 펀치', { fontFamily: DISPLAY, fontSize: '150px', color: '#ff6b2c', stroke: '#1d1a24', strokeThickness: 16 }).setOrigin(0.5).setAngle(-4);
-    this.add.rectangle(W / 2, 352, W, 64, 0x101425, 0.85);
-    this.add.text(W / 2, 352, '2호선 신림 → 강남, 오늘도 무사히 내릴 수 있을까', { fontFamily: BODY, fontSize: '28px', fontStyle: '700', color: '#ffffff' }).setOrigin(0.5);
+    // 타이틀: 2호선 역 표지판 느낌의 작은 띠 + 두 줄 큰 제목
+    const tag = this.add.container(W / 2, 120).setAngle(-4);
+    tag.add(this.add.rectangle(0, 0, 300, 64, 0x2fb24a).setStrokeStyle(5, 0x1d1a24));
+    tag.add(this.add.circle(-112, 0, 22, 0xffffff).setStrokeStyle(4, 0x1d1a24));
+    tag.add(this.add.text(-112, 1, '2', { fontFamily: DISPLAY, fontSize: '30px', color: '#2fb24a' }).setOrigin(0.5));
+    tag.add(this.add.text(18, 1, '지하철', { fontFamily: DISPLAY, fontSize: '40px', color: '#ffffff' }).setOrigin(0.5));
+    const t1 = this.add.text(W / 2, 222, '오늘도 무사히', { fontFamily: DISPLAY, fontSize: '96px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 16 }).setOrigin(0.5).setAngle(-4);
+    const t2 = this.add.text(W / 2 + 10, 338, '내릴 수 있을까', { fontFamily: DISPLAY, fontSize: '96px', color: '#ff6b2c', stroke: '#1d1a24', strokeThickness: 16 }).setOrigin(0.5).setAngle(-4);
+    [tag, t1, t2].forEach((o, i) => { o.setScale(0); this.tweens.add({ targets: o, scale: 1, delay: 120 + i * 140, duration: 260, ease: 'Back.out' }); });
+    this.add.text(W / 2, 440, '신림 → 강남, 밀려오는 승객을 날려라', { fontFamily: BODY, fontSize: '28px', fontStyle: '900', color: '#ffffff', backgroundColor: '#101425d9', padding: { x: 22, y: 10 } }).setOrigin(0.5);
     button(this, W / 2, H - 180, '탭해서 탑승', () => this.scene.start('game'));
     this.add.text(W / 2, H - 70, '사당 · 강남은 문 열리자마자 몰려옵니다', { fontFamily: BODY, fontSize: '22px', color: '#cfd5df' }).setOrigin(0.5);
   }
