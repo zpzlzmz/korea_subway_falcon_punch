@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { RES, baseCam } from './res';
 import { ROUTE } from './config';
 import { W, H, FLOOR } from './bg';
 import { DISPLAY, Game } from './game';
@@ -11,9 +12,8 @@ export class UI extends Phaser.Scene {
   comboN = 0;
   dots: Phaser.GameObjects.Arc[] = [];
   names: Phaser.GameObjects.Text[] = [];
-  squeezeBar!: Phaser.GameObjects.Rectangle;
-  specialBar!: Phaser.GameObjects.Rectangle;
-  specialGlow!: Phaser.GameObjects.Rectangle;
+  gSqueeze!: { g: Phaser.GameObjects.Graphics; y: number; color: number; hi: number };
+  gSpecial!: { g: Phaser.GameObjects.Graphics; y: number; color: number; hi: number };
   btn!: Phaser.GameObjects.Container;
   shownScore = 0;
   targetScore = 0;
@@ -22,10 +22,11 @@ export class UI extends Phaser.Scene {
   constructor() { super('ui'); }
 
   create() {
+    baseCam(this);
     this.dots = []; this.names = []; this.comboN = 0; this.shownScore = 0; this.targetScore = 0;
     // HUD 띠: 카메라가 줌/이동해도 게임 화면이 비치지 않게
-    this.add.rectangle(0, 0, W, 236, 0x1c1f28).setOrigin(0);
-    this.add.rectangle(0, 236, W, 4, 0x0e1016).setOrigin(0);
+    this.add.rectangle(0, 0, W, 244, 0x161922).setOrigin(0);
+    this.add.rectangle(0, 240, W, 4, 0x2fb24a).setOrigin(0);
     this.score = this.add.text(32, 22, '0', { fontFamily: DISPLAY, fontSize: '68px', color: '#ffffff' });
     this.combo = this.add.text(W - 32, 34, '', { fontFamily: DISPLAY, fontSize: '44px', color: '#ffb02e', stroke: '#1d1a24', strokeThickness: 6 }).setOrigin(1, 0);
     // 노선도
@@ -36,15 +37,16 @@ export class UI extends Phaser.Scene {
       this.dots.push(this.add.circle(x, y, s.boss ? 11 : 8, 0xffffff).setStrokeStyle(4, s.boss ? 0xff4d4d : 0x2fb24a));
       this.names.push(this.add.text(x, y + 18, s.name.length > 4 ? s.name.slice(0, 3) + '..' : s.name, { fontFamily: BODY, fontSize: '17px', fontStyle: '700', color: s.boss ? '#ff8a8a' : '#aab2bf' }).setOrigin(0.5, 0));
     });
-    // 게이지
-    const bar = (yy: number, label: string, color: number) => {
-      this.add.text(32, yy - 11, label, { fontFamily: BODY, fontSize: '18px', fontStyle: '700', color: '#cfd5df' });
-      this.add.rectangle(150, yy, W - 182, 16, 0x000000, 0.45).setOrigin(0, 0.5);
-      return this.add.rectangle(150, yy, 0, 16, color).setOrigin(0, 0.5);
+    // 게이지: 둥근 캡슐 + 아이콘 라벨
+    const gauge = (yy: number, label: string, color: number, hi: number) => {
+      this.add.text(32, yy, label, { fontFamily: DISPLAY, fontSize: '22px', color: '#e6e9f0' }).setOrigin(0, 0.5);
+      const bg = this.add.graphics();
+      bg.fillStyle(0x0b0d14, 1).fillRoundedRect(108, yy - 12, W - 140, 24, 12);
+      bg.lineStyle(2, 0x3a3f4d, 1).strokeRoundedRect(108, yy - 12, W - 140, 24, 12);
+      return { g: this.add.graphics(), y: yy, color, hi };
     };
-    this.squeezeBar = bar(188, '압박', 0xff4d4d);
-    this.specialGlow = this.add.rectangle(150, 214, W - 182, 22, 0xffd23a, 0).setOrigin(0, 0.5);
-    this.specialBar = bar(214, '필살', 0xffb02e);
+    this.gSqueeze = gauge(186, '압박', 0xff4d4d, 0xff9a8a);
+    this.gSpecial = gauge(218, '필살', 0xffb02e, 0xffe08a);
     // 압박 위험 테두리
     this.danger = this.add.rectangle(W / 2, H / 2, W - 12, H - 12).setStrokeStyle(24, 0xff2d2d).setAlpha(0);
     // 회오리 버튼
@@ -79,10 +81,16 @@ export class UI extends Phaser.Scene {
       if (h.combo > 1) { this.combo.setScale(1.35); this.tweens.add({ targets: this.combo, scale: 1, duration: 160, ease: 'Back.out' }); }
       this.combo.setColor(h.combo >= 30 ? '#ff3b2f' : h.combo >= 10 ? '#ff7a2c' : '#ffb02e');
     }
-    const full = W - 182;
-    this.squeezeBar.width = (full * h.squeeze) / 100;
-    this.specialBar.width = (full * h.special) / 100;
-    this.specialGlow.setAlpha(h.special >= 100 ? 0.35 + 0.25 * Math.sin(this.time.now / 90) : 0);
+    const draw = (b: { g: Phaser.GameObjects.Graphics; y: number; color: number; hi: number }, v: number, pulse: boolean) => {
+      const full = W - 146, w = Math.max(0, (full * v) / 100);
+      b.g.clear();
+      if (w < 6) return;
+      const c = pulse && Math.sin(this.time.now / 80) > 0 ? 0xffffff : b.color;
+      b.g.fillStyle(c, 1).fillRoundedRect(111, b.y - 9, w, 18, 9);
+      b.g.fillStyle(b.hi, 0.9).fillRoundedRect(115, b.y - 7, Math.max(0, w - 8), 5, 2.5);
+    };
+    draw(this.gSqueeze, h.squeeze, h.squeeze > 80);
+    draw(this.gSpecial, h.special, h.special >= 100);
     this.danger.setAlpha(h.squeeze > 65 ? ((h.squeeze - 65) / 35) * (0.5 + 0.5 * Math.sin(this.time.now / 70)) : 0);
     this.btn.setVisible(h.special >= 100 && !h.whirl);
     this.dots.forEach((d, i) => {

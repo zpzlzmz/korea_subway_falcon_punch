@@ -4,12 +4,13 @@ import { Game } from './game';
 import { UI } from './ui';
 import { Title, Result } from './scenes';
 import { W, H } from './bg';
+import { RES } from './res';
 
 (window as any).__game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'app',
-  width: W,
-  height: H,
+  width: Math.round(W * RES),
+  height: Math.round(H * RES),
   backgroundColor: '#101425',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   input: { activePointers: 3 },

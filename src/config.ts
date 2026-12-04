@@ -15,7 +15,7 @@ export const C = {
   rideSpawnGap: 1.7,
   walkSpeed: [130, 250],
   bossSpeedBoost: 1.35,
-  zoneHalf: 72,
+  zoneHalf: 96,
   squeezePerSec: 15,
   squeezeQueueBonus: 0.18,
   squeezeRecover: 9,

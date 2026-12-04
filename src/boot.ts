@@ -1,13 +1,26 @@
 import Phaser from 'phaser';
-import { LOOKS, P_POSES, H_POSES, passengerSVG, heroSVG, sparkSVG, dotSVG, ringSVG, streakSVG, starSVG, arcSVG } from './art';
+import { LOOKS, P_POSES, H_POSES, passengerSVG, heroSVG, sparkSVG, dotSVG, ringSVG, streakSVG, starSVG, arcSVG, paperSVG } from './art';
 import { bgSVG, strapSVG, doorSVG } from './bg';
+import { RES, baseCam } from './res';
+
+// SVG를 화면 해상도에 맞게 크게 래스터라이즈한 뒤, 프레임 크기는 원래 논리 크기로 되돌린다(GL 텍스처는 고해상도, 프레임은 논리 크기).
+function upscale(svg: string, f: number) {
+  const m = svg.match(/<svg[^>]*?width="([\d.]+)"[^>]*?height="([\d.]+)"/);
+  if (!m) return { svg, w: 0, h: 0 };
+  const w = +m[1], h = +m[2];
+  let head = svg.slice(0, svg.indexOf('>') + 1);
+  const rest = svg.slice(head.length);
+  if (!/viewBox=/.test(head)) head = head.replace('<svg', `<svg viewBox="0 0 ${w} ${h}"`);
+  head = head.replace(/width="[\d.]+"/, `width="${Math.round(w * f)}"`).replace(/height="[\d.]+"/, `height="${Math.round(h * f)}"`);
+  return { svg: head + rest, w, h };
+}
 
 const svgs = (): Record<string, string> => {
   const out: Record<string, string> = {};
   LOOKS.forEach((_, i) => P_POSES.forEach((p) => (out[`p${i}_${p}`] = passengerSVG(i, p))));
   H_POSES.forEach((p) => (out[`h_${p}`] = heroSVG(p)));
   Object.assign(out, {
-    bg: bgSVG(), strap: strapSVG(), door: doorSVG(), spark: sparkSVG(), ring: ringSVG(), streak: streakSVG(), star: starSVG(), arc: arcSVG(),
+    bg: bgSVG(), strap: strapSVG(), door: doorSVG(), spark: sparkSVG(), ring: ringSVG(), streak: streakSVG(), star: starSVG(), arc: arcSVG(), paper: paperSVG(),
     dot_w: dotSVG('#ffffff'), dot_y: dotSVG('#ffd23a'), dot_o: dotSVG('#ff7a2c'), dust: dotSVG('#e9e4d6', 24), dot_c: dotSVG('#9fe8ff'),
   });
   return out;
@@ -16,8 +29,8 @@ const svgs = (): Record<string, string> => {
 export class Boot extends Phaser.Scene {
   constructor() { super('boot'); }
   create() {
-    const { width, height } = this.scale;
-    const t = this.add.text(width / 2, height / 2, '출근 준비 중...', { fontFamily: 'sans-serif', fontSize: '32px', color: '#fff' }).setOrigin(0.5);
+    baseCam(this);
+    const t = this.add.text(360, 640, '출근 준비 중...', { fontFamily: 'sans-serif', fontSize: '32px', color: '#fff' }).setOrigin(0.5);
     const all = Object.entries(svgs());
     let done = 0;
     const finish = () => {
@@ -33,10 +46,21 @@ export class Boot extends Phaser.Scene {
       }
     };
     all.forEach(([key, svg]) => {
+      const char = /^(p\d|h_)/.test(key);
+      const f = Math.min(char ? 1.5 : 2, Math.max(1, RES));
+      const up = upscale(svg, f);
       const img = new Image();
-      img.onload = () => { this.textures.addImage(key, img); finish(); };
+      img.onload = () => {
+        const tex = this.textures.addImage(key, img);
+        if (tex && up.w && f !== 1) {
+          // GL 텍스처는 고해상도 그대로, UV 계산용 크기만 논리 크기로 바꾼다 → 원래 크기로 선명하게 그려짐
+          tex.source[0].width = up.w; tex.source[0].height = up.h;
+          tex.get().setSize(up.w, up.h, 0, 0);
+        }
+        finish();
+      };
       img.onerror = () => { console.error('texture fail', key); finish(); };
-      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(up.svg);
     });
   }
 }

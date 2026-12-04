@@ -1,21 +1,24 @@
 import Phaser from 'phaser';
+import { RES, baseCam } from './res';
 import { C, ROUTE } from './config';
-import { W, H, FLOOR, WIN } from './bg';
+import { W, H, FLOOR, WIN, DY } from './bg';
 import { sfx, unlockAudio, vibrate } from './sfx';
 
 const P_ORIGIN = { x: 66 / 130, y: 146 / 155 };
 const H_ORIGIN = { x: 0.5, y: 160 / 178 };
 const P_SCALE = 0.62; // 텍스처(2x) → 월드
-const H_SCALE = 0.74;
+const K = 1.32; // 캐릭터를 크게: 화면에서 사람이 잘 보여야 때리는 맛이 난다
+const H_SCALE = 0.74 * K;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const rand = (a: number, b: number) => lerp(a, b, Math.random());
 export const DISPLAY = '"Black Han Sans", "Noto Sans KR", sans-serif';
 
-type PState = 'walk' | 'hit' | 'fly' | 'splat' | 'gone';
+type PState = 'walk' | 'orbit' | 'hit' | 'fly' | 'splat' | 'gone';
 interface Pax {
   img: Phaser.GameObjects.Image;
   look: number; x: number; y: number; vx: number; vy: number; rot: number; vrot: number;
   base: number; state: PState; facing: 1 | -1; pressing: boolean; t: number; pending?: { vx: number; vy: number; vrot: number }; bounced: boolean; seed: number;
+  oa: number; orr: number; oh: number; ohMax: number;
 }
 
 export interface Stats { hits: number; misses: number; maxCombo: number; bestMulti: number }
@@ -81,14 +84,15 @@ export class Game extends Phaser.Scene {
       station: 0, phase: 'ride', phaseT: C.rideSeconds, toBoard: 0, spawnT: 0.8, doorOpen: 0,
       pressing: false, holdT: 0, charge: 0, pressHit: false, chargeTick: 0, whirlT: 0, whirlPhase: 'none', ghostT: 0, whooshT: 0,
       score: 0, combo: 0, comboT: 0, squeeze: 0, special: 0, stats: { hits: 0, misses: 0, maxCombo: 0, bestMulti: 0 }, over: false,
-      arcs: [], winLayers: [], streaks: [], doors: [], doorLights: [], straps: [], windowsShowing: 'ride',
+      arcs: [], papers: [], whirlPower: 0, whirlCaught: 0, winLayers: [], streaks: [], doors: [], doorLights: [], straps: [], windowsShowing: 'ride',
     });
   }
 
   create() {
+    baseCam(this);
     this.add.image(0, 0, 'bg').setOrigin(0).setDepth(-100);
     this.buildWindows();
-    for (let i = 0; i < 14; i++) this.straps.push(this.add.image(30 + i * 51, 362, 'strap').setOrigin(0.5, 0).setDepth(-50).setScale(0.9));
+    for (let i = 0; i < 14; i++) this.straps.push(this.add.image(30 + i * 51, 362 + DY, 'strap').setOrigin(0.5, 0).setDepth(-50).setScale(0.9));
     // 문 (양끝)
     [0, W].forEach((x, i) => {
       this.doorLights.push(this.add.rectangle(i ? W - 30 : 30, FLOOR - 140, 60, 330, 0xfff2b8).setAlpha(0).setDepth(-60));
@@ -97,7 +101,8 @@ export class Game extends Phaser.Scene {
 
     this.chargeRing = this.add.ellipse(W / 2, FLOOR + 4, 200, 60).setStrokeStyle(6, 0xffd23a).setDepth(FLOOR - 1).setVisible(false);
     this.hero = this.add.image(W / 2, FLOOR + 6, 'h_idle').setOrigin(H_ORIGIN.x, H_ORIGIN.y).setScale(H_SCALE).setDepth(FLOOR + 5);
-    for (let i = 0; i < 2; i++) this.arcs.push(this.add.image(W / 2, FLOOR - 90, 'arc').setVisible(false).setDepth(FLOOR + 6).setBlendMode(Phaser.BlendModes.ADD));
+    this.tornBack = this.add.graphics().setDepth(FLOOR - 75);
+    this.tornFront = this.add.graphics().setDepth(1402);
 
     this.dim = this.add.rectangle(W / 2, H / 2, W * 2, H * 2, 0x0b0d1a).setAlpha(0).setDepth(900);
 
@@ -202,7 +207,7 @@ export class Game extends Phaser.Scene {
     this.charge = 0;
     this.energy.stop();
     this.chargeRing.setVisible(false);
-    this.cameras.main.zoomTo(1, 140);
+    this.cameras.main.zoomTo(RES * 1, 140);
     this.tweens.add({ targets: this.dim, alpha: 0, duration: 160 });
     if (this.over) return;
     if (ch >= C.chargeMin) this.shockwave(ch);
@@ -280,7 +285,8 @@ export class Game extends Phaser.Scene {
     this.cameras.main.shake(90, 0.007);
     vibrate(18);
     if (this.combo > 1 && this.combo % 5 === 0) sfx.combo(this.combo / 5);
-    this.popup(p.x, p.y - 250 * p.base, `+${g}`, '#ffffff', 40);
+    this.popup(p.x, p.y - 250 * p.base, `+${g}`, '#ffffff', 34);
+    this.sfxWord(p.x - dir * 40 * p.base, p.y - 170 * p.base, dir);
     this.emitHud();
   }
 
@@ -306,93 +312,217 @@ export class Game extends Phaser.Scene {
     this.emitHud();
   }
 
+  // 만화 의성어: 콤보가 오를수록 크고 빨갛게
+  sfxWord(x: number, y: number, dir: number) {
+    const words = this.combo >= 20 ? ['콰직!', '뻐억!', '와장창!'] : this.combo >= 8 ? ['빡!', '퍼억!', '쾅!'] : ['퍽!', '빡!', '탁!'];
+    const w = words[Math.floor(Math.random() * words.length)];
+    const big = Math.min(1.6, 1 + this.combo * 0.02);
+    const col = this.combo >= 20 ? '#ff3b2f' : this.combo >= 8 ? '#ff8a1f' : '#ffe14a';
+    const t = this.add.text(x, y, w, { fontFamily: DISPLAY, fontSize: '64px', color: col, stroke: '#1d1a24', strokeThickness: 12 })
+      .setOrigin(0.5).setDepth(2050).setAngle(dir * rand(-18, -6)).setScale(0.2 * big);
+    t.setShadow(5, 6, '#1d1a24', 0, true, true);
+    this.tweens.add({ targets: t, scale: big, duration: 110, ease: 'Back.out' });
+    this.tweens.add({ targets: t, x: x - dir * 30, y: y - 40, alpha: 0, delay: 220, duration: 260, onComplete: () => t.destroy() });
+  }
+
   slowMo(scale: number, dur: number) { this.slow = scale; this.slowT = dur; }
 
   // ── 회오리 펀치 ──
+  // 연출 설계: 기 모으기(슬로) → 회오리 기둥이 서고 주변 승객을 빨아들여 공중에 돌림 → 마지막에 한꺼번에 사방으로 날림.
+  // 핵심은 "모았다가 한 번에 터뜨리는" 보상감. 잡힌 사람 수가 많을수록 마무리가 커진다.
   startWhirl() {
     if (this.special < 100 || this.whirlPhase !== 'none' || this.over) return;
     unlockAudio();
     this.special = 0;
     this.pressing = false; this.charge = 0; this.energy.stop(); this.chargeRing.setVisible(false);
-    this.whirlPhase = 'intro'; this.whirlT = 0.55;
+    this.whirlPhase = 'intro'; this.whirlT = 0.6; this.whirlPower = 0; this.whirlCaught = 0;
     this.setHero('charge'); this.hero.setFlipX(false);
-    this.slow = 0.12; this.slowT = 0.55;
-    this.tweens.add({ targets: this.dim, alpha: 0.55, duration: 120 });
-    this.cameras.main.zoomTo(1.14, 160, 'Quad.easeOut');
-    this.cameras.main.pan(W / 2, FLOOR - 160, 160);
+    this.slow = 0.1; this.slowT = 0.6;
+    this.tweens.add({ targets: this.dim, alpha: 0.6, duration: 120 });
+    this.cameras.main.zoomTo(RES * 1.12, 220, 'Quad.easeOut');
+    this.cameras.main.pan(W / 2, FLOOR - 260, 220, 'Quad.easeOut');
     this.energy.start();
     sfx.charge(1); sfx.whoosh(0.5);
     this.game.events.emit('cutin');
     this.emitHud();
   }
 
-  whirlSpin(dt: number) {
-    const cx = W / 2;
-    // 회전: 앞/옆/뒤/옆 4프레임, 초당 5바퀴
-    const ph = (this.time_ * 20) % 4;
-    const f = Math.floor(ph);
-    this.hero.setTexture(f === 2 ? 'h_spinB' : 'h_spinF');
-    const sx = f === 1 || f === 3 ? 0.35 : 1;
-    this.hero.setScale(H_SCALE * sx, H_SCALE).setFlipX(f === 3);
-    // 잔상
-    this.ghostT -= dt;
-    if (this.ghostT <= 0) {
-      this.ghostT = 0.035;
-      const gh = this.add.image(this.hero.x, this.hero.y, this.hero.texture.key).setOrigin(H_ORIGIN.x, H_ORIGIN.y)
-        .setScale(this.hero.scaleX, this.hero.scaleY).setFlipX(this.hero.flipX).setDepth(FLOOR + 4).setTintFill(0x7fdcff).setAlpha(0.45);
-      this.tweens.add({ targets: gh, alpha: 0, duration: 160, onComplete: () => gh.destroy() });
+  beginSpin() {
+    this.whirlPhase = 'spin'; this.whirlT = C.whirlSeconds;
+    this.energy.stop(); this.slow = 1; this.slowT = 0;
+    this.tweens.add({ targets: this.dim, alpha: 0.35, duration: 150 });
+    this.tweens.add({ targets: this, whirlPower: 1, duration: 260, ease: 'Back.out' });
+    this.cameras.main.flash(90, 200, 240, 255);
+    this.cameras.main.shake(200, 0.01);
+    sfx.boom(); vibrate(30);
+    // 종이 서류가 같이 휘말린다
+    for (let i = 0; i < 16; i++) {
+      const img = this.add.image(W / 2, FLOOR, 'paper').setScale(rand(0.7, 1.1));
+      this.papers.push({ img, a: rand(0, Math.PI * 2), r: rand(60, 300), h: rand(0, 560), sp: rand(7, 12) });
     }
-    this.arcs.forEach((a, i) => {
-      a.setVisible(true).setRotation(this.time_ * 26 + i * Math.PI).setScale(1.25, 0.5).setPosition(cx, FLOOR - 100);
-    });
-    this.whooshT -= dt;
-    if (this.whooshT <= 0) { this.whooshT = 0.2; sfx.whoosh(0.22); }
-    this.dust.emitParticleAt(cx + rand(-120, 120), FLOOR + rand(-10, 20), 1);
-    // 빨아들이고 닿으면 날림
-    let hitN = 0;
-    for (const p of this.pax) {
-      if (p.state !== 'walk') continue;
-      const d = p.x - cx;
-      if (Math.abs(d) < C.whirlPullRadius) p.x -= Math.sign(d) * 520 * dt;
-      if (Math.abs(p.x - cx) < C.whirlHitRadius) {
-        this.impact(p, d >= 0 ? 1 : -1, 1.35, hitN < 2);
-        // 회오리는 히트스톱 대신 바로 날림 (흐름 유지)
-        this.time.delayedCall(30, () => this.launchPending(p));
-        hitN++;
+  }
+
+  tornadoAt(u: number) {
+    const wob = Math.sin(this.time_ * 3 + u * 4) * 22 * u;
+    return { x: W / 2 + wob, y: lerp(FLOOR - 6, FLOOR - 640, u), rx: lerp(80, 330, Math.pow(u, 1.15)) * this.whirlPower, ry: 0 };
+  }
+
+  drawTornado() {
+    const back = this.tornBack, front = this.tornFront;
+    back.clear(); front.clear();
+    if (this.whirlPower <= 0.01) return;
+    const t = this.time_;
+    const N = 10;
+    // 기둥 몸통 (반투명)
+    const left: Phaser.Math.Vector2[] = [], right: Phaser.Math.Vector2[] = [];
+    for (let k = 0; k <= N; k++) {
+      const r = this.tornadoAt(k / N);
+      left.push(new Phaser.Math.Vector2(r.x - r.rx, r.y));
+      right.unshift(new Phaser.Math.Vector2(r.x + r.rx, r.y));
+    }
+    back.fillStyle(0xcff4ff, 0.16 * this.whirlPower).fillPoints([...left, ...right], true);
+    // 회전하는 바람 줄기: 앞쪽 반은 주인공 위, 뒤쪽 반은 뒤에
+    for (let k = 0; k <= N; k++) {
+      const u = k / N;
+      const r = this.tornadoAt(u);
+      const ry = r.rx * 0.2 + 6;
+      for (let j = 0; j < 3; j++) {
+        const a0 = -t * (15 - u * 6) + k * 0.9 + j * 2.094;
+        const seg = 1.5;
+        let prev: [number, number, boolean] | null = null;
+        for (let q = 0; q <= 12; q++) {
+          const a = a0 + (seg * q) / 12;
+          const x = r.x + Math.cos(a) * r.rx, y = r.y + Math.sin(a) * ry;
+          const isFront = Math.sin(a) > 0;
+          if (prev) {
+            const fade = q / 12; // 꼬리는 가늘고 머리는 굵게
+            const g = isFront ? front : back;
+            g.lineStyle(lerp(2, isFront ? 13 : 7, fade) * (0.6 + u * 0.6), isFront ? 0xffffff : 0x8fdcff, (isFront ? 0.9 : 0.55) * this.whirlPower);
+            g.lineBetween(prev[0], prev[1], x, y);
+          }
+          prev = [x, y, isFront];
+        }
       }
     }
-    if (hitN) {
-      const g = this.award(hitN, 1.5);
-      this.popup(cx + rand(-80, 80), FLOOR - 330, `+${g}`, '#9fe8ff', 44);
-      this.cameras.main.shake(80, 0.008);
-      vibrate(12);
+    // 바닥 먼지 고리
+    front.lineStyle(6, 0xe9e4d6, 0.5 * this.whirlPower).strokeEllipse(W / 2, FLOOR + 6, 260 * this.whirlPower + Math.sin(t * 20) * 8, 50);
+  }
+
+  orbitStep(p: Pax, dt: number) {
+    p.oa += (9 - p.oh / 200) * dt;
+    p.oh = Math.min(p.oh + 420 * dt, p.ohMax);
+    const u = p.oh / 640;
+    const r = this.tornadoAt(u);
+    p.orr = lerp(p.orr, r.rx * 0.95 + 20, Math.min(1, dt * 6));
+    p.x = r.x + Math.cos(p.oa) * p.orr;
+    p.y = r.y + Math.sin(p.oa) * (p.orr * 0.2 + 6) + 70 * p.base;
+    const front = Math.sin(p.oa) > 0;
+    const sc = P_SCALE * p.base * (front ? 1 : 0.86);
+    p.img.setTexture(`p${p.look}_fly`).setScale(sc * p.facing, sc).setPosition(p.x, p.y)
+      .setRotation(p.oa * 2.2 + p.seed).setDepth(front ? 1400 : FLOOR - 70);
+    p.img.setTint(front ? 0xffffff : 0xb7c6d8);
+  }
+
+  whirlSpin(dt: number) {
+    const cx = W / 2;
+    // 주인공: 정면→옆→뒤→옆, 초당 5바퀴. 살짝 떠서 돈다.
+    const f = Math.floor((this.time_ * 20) % 4);
+    this.hero.setTexture(f === 2 ? 'h_spinB' : 'h_spinF');
+    const sx = f === 1 || f === 3 ? 0.55 : 1;
+    this.hero.setScale(H_SCALE * sx, H_SCALE).setFlipX(f === 3);
+    this.hero.y = FLOOR + 6 - 26 * this.whirlPower - Math.sin(this.time_ * 9) * 6;
+    this.ghostT -= dt;
+    if (this.ghostT <= 0) {
+      this.ghostT = 0.03;
+      const gh = this.add.image(this.hero.x, this.hero.y, this.hero.texture.key).setOrigin(H_ORIGIN.x, H_ORIGIN.y)
+        .setScale(this.hero.scaleX, this.hero.scaleY).setFlipX(this.hero.flipX).setDepth(FLOOR + 4).setTintFill(0x9fe8ff).setAlpha(0.4);
+      this.tweens.add({ targets: gh, alpha: 0, duration: 140, onComplete: () => gh.destroy() });
+    }
+    this.drawTornado();
+    this.papers.forEach((pp) => {
+      pp.a += pp.sp * dt; pp.h = (pp.h + 180 * dt) % 640;
+      const r = this.tornadoAt(pp.h / 640);
+      const front = Math.sin(pp.a) > 0;
+      pp.img.setPosition(r.x + Math.cos(pp.a) * (r.rx + 10), r.y + Math.sin(pp.a) * (r.rx * 0.2 + 6))
+        .setRotation(pp.a * 3).setScale(Math.abs(Math.cos(pp.a * 2)) * 0.9 + 0.2, 0.9).setDepth(front ? 1401 : FLOOR - 71).setAlpha(front ? 1 : 0.6);
+    });
+    this.whooshT -= dt;
+    if (this.whooshT <= 0) { this.whooshT = 0.16; sfx.whoosh(0.25); }
+    this.dust.emitParticleAt(cx + rand(-160, 160), FLOOR + rand(-10, 20), 2);
+    // 빨아들이기 → 닿으면 공중으로 말려 올라감
+    let caught = 0;
+    for (const p of this.pax) {
+      if (p.state === 'orbit') { this.orbitStep(p, dt); continue; }
+      if (p.state !== 'walk') continue;
+      const d = p.x - cx;
+      const pull = 300 + (1 - Math.min(1, Math.abs(d) / 500)) * 700;
+      p.x -= Math.sign(d) * pull * dt;
+      p.img.setRotation(-Math.sign(d) * 0.25); // 끌려가며 휘청
+      if (Math.abs(p.x - cx) < 150) {
+        p.state = 'orbit'; p.oa = d >= 0 ? 0.2 : Math.PI - 0.2; p.orr = Math.abs(d); p.oh = 20; p.ohMax = rand(260, 600);
+        const hx = p.x, hy = p.y - 150 * p.base;
+        this.sparks.explode(8, hx, hy);
+        const s = this.add.image(hx, hy, 'spark').setDepth(2001).setScale(0.3).setRotation(Math.random() * 6);
+        this.tweens.add({ targets: s, scale: 0.8, alpha: { from: 1, to: 0 }, duration: 150, onComplete: () => s.destroy() });
+        if (caught < 2) sfx.punch(0.9);
+        caught++;
+      }
+    }
+    if (caught) {
+      this.whirlCaught += caught;
+      const g = this.award(caught, 1.5);
+      this.popup(cx + rand(-120, 120), FLOOR - 520, `+${g}`, '#9fe8ff', 46);
+      this.cameras.main.shake(70, 0.006);
+      vibrate(10);
     }
   }
 
   endWhirl() {
     this.whirlPhase = 'none';
-    this.arcs.forEach((a) => a.setVisible(false));
     this.hero.setScale(H_SCALE).setFlipX(false);
-    this.cameras.main.zoomTo(1, 200); this.cameras.main.pan(W / 2, H / 2, 200);
-    this.tweens.add({ targets: this.dim, alpha: 0, duration: 200 });
-    // 마무리: 화면에 남은 승객 전부 날리기
+    this.hero.y = FLOOR + 6;
+    // 남은 승객까지 전부 → 회오리에 걸린 사람들과 함께 사방으로 터진다
+    const orbit = this.pax.filter((p) => p.state === 'orbit');
     const rest = this.pax.filter((p) => p.state === 'walk');
-    this.setHero('finish', 0.6);
-    this.cameras.main.flash(160, 255, 255, 255);
-    this.cameras.main.shake(380, 0.02);
-    sfx.boom();
-    const ring = this.add.image(W / 2, FLOOR - 10, 'ring').setDepth(FLOOR + 8).setScale(0.1, 0.035).setBlendMode(Phaser.BlendModes.ADD);
-    this.tweens.add({ targets: ring, scaleX: 2.4, scaleY: 0.8, alpha: { from: 1, to: 0 }, duration: 520, ease: 'Cubic.out', onComplete: () => ring.destroy() });
-    if (rest.length) {
-      rest.forEach((p, i) => this.impact(p, p.x >= W / 2 ? 1 : -1, 1.5, i < 3));
-      this.award(rest.length, 2);
-      this.hitstop = 0.1;
+    this.setHero('finish', 0.7);
+    this.cameras.main.zoomTo(RES * 1.2, 70, 'Quad.easeOut', true);
+    this.time.delayedCall(170, () => { this.cameras.main.zoomTo(RES, 260, 'Quad.easeOut', true); this.cameras.main.pan(W / 2, H / 2, 260); });
+    this.tweens.add({ targets: this.dim, alpha: 0, duration: 260 });
+    this.tweens.add({ targets: this, whirlPower: 0, duration: 140, onUpdate: () => this.drawTornado(), onComplete: () => this.drawTornado() });
+    this.papers.forEach((pp) => {
+      const a = rand(0, Math.PI * 2);
+      this.tweens.add({ targets: pp.img, x: pp.img.x + Math.cos(a) * 700, y: pp.img.y + Math.sin(a) * 500 - 200, angle: rand(-720, 720), alpha: 0, duration: 900, ease: 'Cubic.out', onComplete: () => pp.img.destroy() });
+    });
+    this.papers = [];
+    this.cameras.main.flash(180, 255, 255, 255);
+    this.cameras.main.shake(450, 0.024);
+    sfx.boom(); this.time.delayedCall(90, () => sfx.boom());
+    vibrate([60, 40, 120]);
+    for (let i = 0; i < 2; i++) {
+      const ring = this.add.image(W / 2, FLOOR - 200 - i * 120, 'ring').setDepth(1450).setScale(0.1, 0.04).setBlendMode(Phaser.BlendModes.ADD);
+      this.tweens.add({ targets: ring, scaleX: 2.8 - i * 0.6, scaleY: 0.9 - i * 0.2, alpha: { from: 1, to: 0 }, delay: i * 60, duration: 520, ease: 'Cubic.out', onComplete: () => ring.destroy() });
     }
-    this.slowMo(0.25, 0.5);
-    this.game.events.emit('bigtext', '싹쓸이!', `${this.whirlCount}명`, '#9fe8ff');
+    orbit.forEach((p, i) => {
+      p.img.clearTint();
+      this.impact(p, Math.cos(p.oa) >= 0 ? 1 : -1, 1.6, i < 3);
+      const a = p.oa;
+      const dir = Math.cos(a) >= 0 ? 1 : -1;
+      p.pending = { vx: Math.cos(a) * rand(1500, 2200) + dir * 300, vy: -rand(500, 1300), vrot: dir * rand(900, 1600) };
+    });
+    rest.forEach((p, i) => this.impact(p, p.x >= W / 2 ? 1 : -1, 1.5, i < 2));
+    const n = orbit.length + rest.length;
+    if (n) { const sp = this.special; this.award(n, 2.5); this.special = sp; } // 필살 게이지는 회오리로 다시 차지 않게
+    this.hitstop = 0.14;
+    this.slowMo(0.3, 0.6);
+    const total = this.whirlCaught + rest.length;
+    this.game.events.emit('bigtext', total >= 10 ? '대청소!' : '싹쓸이!', `${total}명 날림`, '#9fe8ff');
     this.emitHud();
   }
-  whirlCount = 0;
+  whirlPower = 0;
+  whirlCaught = 0;
+  papers: { img: Phaser.GameObjects.Image; a: number; r: number; h: number; sp: number }[] = [];
+  tornBack!: Phaser.GameObjects.Graphics;
+  tornFront!: Phaser.GameObjects.Graphics;
 
   popup(x: number, y: number, text: string, color: string, size: number) {
     const t = this.add.text(x, y, text, { fontFamily: DISPLAY, fontSize: `${size}px`, color, stroke: '#1d1a24', strokeThickness: 8 }).setOrigin(0.5).setDepth(2100).setScale(0.4);
@@ -404,16 +534,16 @@ export class Game extends Phaser.Scene {
   spawn(boss: boolean) {
     const fromLeft = Math.random() < 0.5;
     const depth = Math.random();
-    const base = lerp(0.88, 1.12, depth);
+    const base = lerp(0.88, 1.12, depth) * K;
     const prog = this.station / (ROUTE.length - 1);
     const speed = lerp(C.walkSpeed[0], C.walkSpeed[1], prog) * rand(0.8, 1.2) * (boss ? C.bossSpeedBoost : 1);
     const look = Math.floor(Math.random() * 5);
     const x = fromLeft ? -rand(40, 140) : W + rand(40, 140);
-    const y = FLOOR + lerp(-36, 46, depth);
+    const y = FLOOR + lerp(-40, 60, depth);
     const img = this.add.image(x, y, `p${look}_stand`).setOrigin(P_ORIGIN.x, P_ORIGIN.y);
     const facing: 1 | -1 = fromLeft ? 1 : -1;
     img.setScale(P_SCALE * base * facing, P_SCALE * base);
-    this.pax.push({ img, look, x, y, vx: fromLeft ? speed : -speed, vy: 0, rot: 0, vrot: 0, base, state: 'walk', facing, pressing: false, t: 0, bounced: false, seed: Math.random() * 10 });
+    this.pax.push({ img, look, x, y, vx: fromLeft ? speed : -speed, vy: 0, rot: 0, vrot: 0, base, state: 'walk', facing, pressing: false, t: 0, bounced: false, seed: Math.random() * 10, oa: 0, orr: 0, oh: 0, ohMax: 0 });
   }
 
   openDoors() {
@@ -443,7 +573,7 @@ export class Game extends Phaser.Scene {
         if (prev === 0) {
           this.setHero('charge'); this.hero.setFlipX(false);
           this.energy.start(); this.chargeRing.setVisible(true);
-          this.cameras.main.zoomTo(1.06, 300);
+          this.cameras.main.zoomTo(RES * 1.06, 300);
         }
         const r = lerp(C.shockRadius[0], C.shockRadius[1], this.charge);
         this.chargeRing.setScale(r / 100).setStrokeStyle(6 / (r / 100), this.charge >= 1 ? 0xff3b2f : 0xffd23a, 0.5 + this.charge * 0.5);
@@ -459,9 +589,7 @@ export class Game extends Phaser.Scene {
     if (this.whirlPhase === 'intro') {
       this.whirlT -= raw;
       if (this.whirlT <= 0) {
-        this.whirlPhase = 'spin'; this.whirlT = C.whirlSeconds; this.whirlCount = this.stats.hits;
-        this.energy.stop(); this.slow = 1; this.slowT = 0;
-        this.tweens.add({ targets: this.dim, alpha: 0.2, duration: 150 });
+        this.beginSpin();
       }
     }
 
@@ -484,7 +612,7 @@ export class Game extends Phaser.Scene {
     if (this.whirlPhase === 'spin') {
       this.whirlT -= raw;
       this.whirlSpin(raw);
-      if (this.whirlT <= 0) { this.whirlCount = this.stats.hits - this.whirlCount; this.endWhirl(); }
+      if (this.whirlT <= 0) this.endWhirl();
     }
 
     this.stepRoute(dt);

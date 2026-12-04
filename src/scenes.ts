@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { RES, baseCam } from './res';
 import { W, H } from './bg';
 import { DISPLAY } from './game';
 import { unlockAudio, sfx } from './sfx';
@@ -20,28 +21,31 @@ function button(scene: Phaser.Scene, x: number, y: number, label: string, onTap:
 export class Title extends Phaser.Scene {
   constructor() { super('title'); }
   create() {
+    baseCam(this);
     this.add.image(0, 0, 'bg').setOrigin(0);
     this.add.rectangle(W / 2, H / 2, W, H, 0x101425, 0.55);
     // 포스터 구도: 주인공 크게, 날아가는 승객
-    const hero = this.add.image(W / 2 + 40, 900, 'h_punch').setOrigin(0.5, 0.9).setScale(1.25);
-    this.tweens.add({ targets: hero, y: 890, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.inOut' });
+    const hero = this.add.image(W / 2 + 40, H - 380, 'h_punch').setOrigin(0.5, 0.9).setScale(1.25);
+    this.tweens.add({ targets: hero, y: H - 390, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.inOut' });
     const flyers = [[150, 640, 3, -30], [600, 560, 0, 40], [120, 900, 2, -70], [620, 860, 4, 60]] as const;
-    flyers.forEach(([x, y, look, a], i) => {
+    flyers.forEach(([x, y0, look, a], i) => {
+      const y = y0 + (H - 1280) * 0.6;
       const p = this.add.image(x, y, `p${look}_fly`).setScale(0.8 * (i % 2 ? 1 : -1), 0.8).setAngle(a);
       this.tweens.add({ targets: p, angle: a + (i % 2 ? 20 : -20), y: y - 14, yoyo: true, repeat: -1, duration: 600 + i * 120, ease: 'Sine.inOut' });
     });
-    this.add.image(W / 2 + 150, 700, 'spark').setScale(0.9).setAlpha(0.95);
+    this.add.image(W / 2 + 150, H - 580, 'spark').setScale(0.9).setAlpha(0.95);
     this.add.text(W / 2, 200, '출근 펀치', { fontFamily: DISPLAY, fontSize: '150px', color: '#ff6b2c', stroke: '#1d1a24', strokeThickness: 16 }).setOrigin(0.5).setAngle(-4);
     this.add.rectangle(W / 2, 352, W, 64, 0x101425, 0.85);
     this.add.text(W / 2, 352, '2호선 신림 → 강남, 오늘도 무사히 내릴 수 있을까', { fontFamily: BODY, fontSize: '28px', fontStyle: '700', color: '#ffffff' }).setOrigin(0.5);
-    button(this, W / 2, 1100, '탭해서 탑승', () => this.scene.start('game'));
-    this.add.text(W / 2, 1210, '사당 · 강남은 문 열리자마자 몰려옵니다', { fontFamily: BODY, fontSize: '22px', color: '#cfd5df' }).setOrigin(0.5);
+    button(this, W / 2, H - 180, '탭해서 탑승', () => this.scene.start('game'));
+    this.add.text(W / 2, H - 70, '사당 · 강남은 문 열리자마자 몰려옵니다', { fontFamily: BODY, fontSize: '22px', color: '#cfd5df' }).setOrigin(0.5);
   }
 }
 
 export class Result extends Phaser.Scene {
   constructor() { super('result'); }
   create(d: { score: number; reason: 'arrived' | 'squeezed'; station: string; stats: { hits: number; misses: number; maxCombo: number; bestMulti: number } }) {
+    baseCam(this);
     this.add.image(0, 0, 'bg').setOrigin(0);
     this.add.rectangle(W / 2, H / 2, W, H, 0x101425, 0.82);
     const win = d.reason === 'arrived';
@@ -61,7 +65,7 @@ export class Result extends Phaser.Scene {
       this.add.text(W / 2 - 250, y, k, { fontFamily: BODY, fontSize: '30px', fontStyle: '700', color: '#cfd5df' }).setOrigin(0, 0.5);
       this.add.text(W / 2 + 250, y, v, { fontFamily: DISPLAY, fontSize: '44px', color: '#ffffff' }).setOrigin(1, 0.5);
     });
-    this.add.image(W / 2, 1060, win ? 'h_finish' : 'h_charge').setScale(0.55).setAlpha(0.95);
-    button(this, W / 2, 1170, '다시 출근하기', () => this.scene.start('game'));
+    this.add.image(W / 2, H - 220, win ? 'h_finish' : 'h_charge').setScale(0.55).setAlpha(0.95);
+    button(this, W / 2, H - 110, '다시 출근하기', () => this.scene.start('game'));
   }
 }
