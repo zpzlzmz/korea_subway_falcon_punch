@@ -40,7 +40,7 @@ export class Game extends Phaser.Scene {
   // 증강
   lv: Levels = emptyLevels();
   reflexT = 0;
-  get shockMul() { return this.lv.wave >= 3 ? 1.6 : 1 + this.lv.wave * 0.25; }
+  get shockMul() { return [1, 1.25, 1.5, 1.9][this.lv.wave]; }
   get chargeSpeed() { return this.lv.wave >= 2 ? 1.5 : 1; }
   get specialMul() { return [1, 1.5, 2, 2][this.lv.whirl]; }
   get whirlSecs() { return C.whirlSeconds + [0, 0, 0.6, 1.2][this.lv.whirl]; }

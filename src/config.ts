@@ -47,7 +47,7 @@ export const C = {
   chargeDelay: 0.16,
   fullCharge: 0.7,
   chargeMin: 0.15,
-  shockRadius: [170, 470],
+  shockRadius: [110, 250],
   specialPerHit: 6,
   whirlPullRadius: 380,
   whirlHitRadius: 120,
