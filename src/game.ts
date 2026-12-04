@@ -3,6 +3,7 @@ import { RES, baseCam } from './res';
 import { C, stationAt, bossIndex, diffAt, LOOP_LEN } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
 import { FAMS, emptyLevels, type Fam, type Levels } from './augment';
+import { gearAtk, gearArmor, gearCrit, gearGold } from './gear';
 import { lvl, save, persist, STAT, addRecord, hk, curChar } from './meta';
 import { sfx, unlockAudio, vibrate } from './sfx';
 
@@ -47,17 +48,17 @@ export class Game extends Phaser.Scene {
   get chargeSpeed() { return this.lv.wave >= 2 ? 1.5 : 1; }
   get specialMul() { return [1, 1.5, 2, 2][this.lv.whirl] * (1 + (curChar().perk.special ?? 0)); }
   get whirlSecs() { return C.whirlSeconds + [0, 0, 0.6, 1.2][this.lv.whirl]; }
-  get squeezeMul() { return [1, 0.75, 0.6, 0.55][this.lv.guard] * STAT.grit(lvl('grit')); }
+  get squeezeMul() { return [1, 0.75, 0.6, 0.55][this.lv.guard] * STAT.grit(lvl('grit')) * gearArmor(); }
   // 이번 판 골드 (끝나면 저장)
   gold = 0;
   goldF = 0;
   // 숫자 전투: 공격력은 업그레이드·캐릭터(·장비)로 오르고, 적 체력은 역마다 복리로 불어난다 → 벽
-  get atk() { return 10 * STAT.powerDmg(lvl('power')) * this.comboMul; }
+  get atk() { return 10 * STAT.powerDmg(lvl('power')) * gearAtk() * this.comboMul; }
   // 콤보 보너스: 콤보 1당 +2%, 50콤보에서 최대 +100%
   get comboMul() { return 1 + Math.min(1, this.combo * 0.02); }
   mobHp() { return 35 * Math.pow(1.1, this.station); }
   killGold() { return 1 + this.station * 0.15; }
-  addGold(n: number) { this.goldF += n * STAT.greed(lvl('greed')); const w = Math.floor(this.goldF); this.goldF -= w; this.gold += w; }
+  addGold(n: number) { this.goldF += n * STAT.greed(lvl('greed')) * gearGold(); const w = Math.floor(this.goldF); this.goldF -= w; this.gold += w; }
   get recoverMul() { return this.lv.guard >= 2 ? 1.5 : 1; }
   keys?: Record<string, Phaser.Input.Keyboard.Key>;
   // 시간
@@ -387,7 +388,7 @@ export class Game extends Phaser.Scene {
     this.hero.setFlipX(dir < 0);
     this.setHero('punch', 0.14);
     this.heroLunge = 26;
-    const crit = Math.random() < STAT.crit(lvl('crit')) + (curChar().perk.crit ?? 0);
+    const crit = Math.random() < STAT.crit(lvl('crit')) + (curChar().perk.crit ?? 0) + gearCrit();
     const g = this.award(1, crit ? 2 : 1);
     const big = crit && Math.random() < STAT.bigCrit(lvl('bigCrit'));
     const dmg = this.atk * (crit ? STAT.critDmg(lvl('critDmg')) * (big ? 3 : 1) : 1) * rand(0.9, 1.1);
