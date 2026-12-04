@@ -1,8 +1,23 @@
 // 모든 그래픽은 여기서 SVG 문자열로 생성 → 부팅 때 텍스처로 굽는다. (외부 에셋 0, 라이선스 걱정 없음)
 export const INK = '#1d1a24';
+// 색을 어둡게 (셀 음영용)
+export const dark = (hex: string, k = 0.78) => {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v: number) => Math.round(v * k).toString(16).padStart(2, '0');
+  return `#${c((n >> 16) & 255)}${c((n >> 8) & 255)}${c(n & 255)}`;
+};
+// 머리: 빛은 앞쪽 위에서, 뒤통수 쪽에 셀 음영 + 볼터치
+const head = (cx: number, cy: number, r: number, skin: string, lx: number) =>
+  `<clipPath id="hc"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath>` +
+  `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${dark(skin, 0.86)}"/>` +
+  `<g clip-path="url(#hc)"><circle cx="${cx + lx}" cy="${cy - 4}" r="${r - 1}" fill="${skin}"/><ellipse cx="${cx + lx * 1.6}" cy="${cy - r * 0.45}" rx="${r * 0.35}" ry="${r * 0.2}" fill="#fff" opacity=".35"/></g>` +
+  `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${INK}" stroke-width="3.5"/>`;
+// 몸통 아래쪽 음영
+const torsoShade = (d: string, color: string, y: number) =>
+  `<clipPath id="tc"><path d="${d}"/></clipPath><g clip-path="url(#tc)"><rect x="0" y="${y}" width="160" height="60" fill="${dark(color, 0.8)}"/></g><path d="${d}" fill="none" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>`;
 
 const limb = (x1: number, y1: number, x2: number, y2: number, c: string, w = 9) =>
-  `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${INK}" stroke-width="${w + 5}" stroke-linecap="round"/>` +
+  `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${INK}" stroke-width="${w + 6}" stroke-linecap="round"/>` +
   `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
 
 export type Look = {
@@ -70,11 +85,12 @@ export function passengerSVG(look: number, pose: PPose, scale = 2) {
   feet.forEach(([fx, fy], i) => parts.push(limb(i ? 58 : 44, 104, fx, fy - 4, l.pants, 11) + `<ellipse cx="${fx + 4}" cy="${fy - 1}" rx="9" ry="4.5" fill="${l.shoes}" stroke="${INK}" stroke-width="2.5"/>`));
   const upper: string[] = [];
   upper.push(limb(40, 70, back[0], back[1], l.shade) + `<circle cx="${back[0]}" cy="${back[1]}" r="5.5" fill="${l.skin}" stroke="${INK}" stroke-width="2.5"/>`);
-  upper.push(`<path d="M30 66 Q30 58 40 58 L64 58 Q74 58 74 66 L76 108 Q52 114 28 108 Z" fill="${l.top}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M30 66 Q30 60 36 59 L34 110 Q30 109 28 108 Z" fill="${l.shade}"/>`);
+  const TD = 'M30 66 Q30 58 40 58 L64 58 Q74 58 74 66 L76 108 Q52 114 28 108 Z';
+  upper.push(`<path d="${TD}" fill="${l.top}"/><path d="M30 66 Q30 60 36 59 L34 110 Q30 109 28 108 Z" fill="${l.shade}"/>` + torsoShade(TD, l.top, 96));
   if (l.tie) upper.push(`<path d="M46 58 L52 66 L58 58 Z" fill="#f4f4f4" stroke="${INK}" stroke-width="2"/><path d="M50 64 L54 64 L56 86 L52 92 L48 86 Z" fill="${l.tie}" stroke="${INK}" stroke-width="2"/>`);
   if (l.hairStyle === 'hood') upper.push(`<path d="M40 60 Q52 70 64 60" stroke="${INK}" stroke-width="2.5" fill="none"/>`);
   if (l.hairStyle === 'perm') upper.push(`<path d="M52 58 L52 108" stroke="${INK}" stroke-width="2" stroke-dasharray="3 3"/>`);
-  upper.push(`<circle cx="52" cy="38" r="24" fill="${l.skin}" stroke="${INK}" stroke-width="3"/><circle cx="36" cy="42" r="5" fill="${l.skin}" stroke="${INK}" stroke-width="2.5"/>`);
+  upper.push(`<circle cx="36" cy="42" r="5" fill="${dark(l.skin, 0.9)}" stroke="${INK}" stroke-width="2.5"/>` + head(52, 38, 24, l.skin, 5) + `<ellipse cx="72" cy="47" rx="5" ry="3" fill="#ff8f8f" opacity=".45"/>`);
   upper.push(hair(l)!, face(pose, l));
   const holding = !fly && !hit;
   if (l.item === 'briefcase' && holding) upper.push(`<rect x="${hand[0] - 4}" y="${hand[1] + 2}" width="26" height="18" rx="3" fill="#7a4a2a" stroke="${INK}" stroke-width="3"/>`);
@@ -117,7 +133,7 @@ export function heroSVG(pose: HPose, scale = 2) {
   p.push(limb(50, 108, wide ? 36 : 46, 138 - crouch, '#2d3550', 13) + limb(70, 108, wide ? 84 : 74, 138 - crouch, '#2d3550', 13));
   p.push(`<ellipse cx="${wide ? 34 : 44}" cy="${141 - crouch}" rx="10" ry="5" fill="#1a1a1f" stroke="${INK}" stroke-width="2.5"/><ellipse cx="${wide ? 86 : 76}" cy="${141 - crouch}" rx="10" ry="5" fill="#1a1a1f" stroke="${INK}" stroke-width="2.5"/>`);
   if (!isBack) p.push(arm(42, 68, back[0], back[1], fr));
-  p.push(`<path d="M36 66 Q36 56 48 56 L72 56 Q84 56 84 66 L86 110 Q60 116 34 110 Z" fill="#fff" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M36 66 Q36 58 42 57 L40 112 Q36 111 34 110 Z" fill="#d9dee8"/><path d="M34 104 Q60 110 86 104 L86 110 Q60 116 34 110 Z" fill="#3a3a44"/>`);
+  p.push(`<path d="M36 66 Q36 56 48 56 L72 56 Q84 56 84 66 L86 110 Q60 116 34 110 Z" fill="#fff"/>${torsoShade('M36 66 Q36 56 48 56 L72 56 Q84 56 84 66 L86 110 Q60 116 34 110 Z', '#e9edf5', 92)}<path d="M36 66 Q36 58 42 57 L40 112 Q36 111 34 110 Z" fill="#d9dee8"/><path d="M34 104 Q60 110 86 104 L86 110 Q60 116 34 110 Z" fill="#3a3a44"/>`);
   if (!isBack) {
     p.push(`<path d="M54 58 L60 64 L66 58" fill="none" stroke="${INK}" stroke-width="2"/><path d="M58 64 L63 64 L68 84 L63 92 L57 82 Z" fill="#d6332c" stroke="${INK}" stroke-width="2" transform="rotate(10 60 64)"/>`);
     p.push(`<path d="M48 58 L54 86 M72 58 L66 86" stroke="#2f6fd6" stroke-width="2.5"/><rect x="52" y="84" width="16" height="12" rx="2" fill="#fff" stroke="${INK}" stroke-width="2"/><rect x="55" y="87" width="5" height="6" fill="#9ab"/>`);
@@ -125,7 +141,7 @@ export function heroSVG(pose: HPose, scale = 2) {
     p.push(`<path d="M60 58 L60 108" stroke="#c9ced8" stroke-width="2"/>`);
   }
   // 머리
-  p.push(`<circle cx="60" cy="34" r="25" fill="${SKIN}" stroke="${INK}" stroke-width="3"/>`);
+  p.push(head(60, 34, 25, SKIN, isBack ? 0 : 4));
   if (isBack) {
     p.push(`<path d="M35 36 Q34 6 60 8 Q86 8 85 36 Q84 52 60 56 Q36 52 35 36 Z" fill="#1f1b20" stroke="${INK}" stroke-width="2.5"/><path d="M35 26 Q60 16 85 26 L85 32 Q60 22 35 32 Z" fill="#d6332c" stroke="${INK}" stroke-width="2"/><path d="M58 28 l-8 16 l12 -6 Z" fill="#d6332c" stroke="${INK}" stroke-width="2"/>`);
   } else {
