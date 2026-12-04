@@ -3,7 +3,7 @@ import { RES, baseCam } from './res';
 import { W, H, addBg } from './bg';
 import { DISPLAY } from './game';
 import { unlockAudio, sfx } from './sfx';
-import { UPS, UP_KEYS, cost, buy, save, type UpKey } from './meta';
+import { UPS, UP_KEYS, cost, buy, save, bestPassed, type UpKey } from './meta';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 
@@ -44,7 +44,8 @@ export class Title extends Phaser.Scene {
     const t1 = this.add.text(W / 2, 222, '오늘도 무사히', { fontFamily: DISPLAY, fontSize: '96px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 16 }).setOrigin(0.5).setAngle(-4);
     const t2 = this.add.text(W / 2 + 10, 338, '내릴 수 있을까', { fontFamily: DISPLAY, fontSize: '96px', color: '#ff6b2c', stroke: '#1d1a24', strokeThickness: 16 }).setOrigin(0.5).setAngle(-4);
     [tag, t1, t2].forEach((o, i) => { o.setScale(0); this.tweens.add({ targets: o, scale: 1, delay: 120 + i * 140, duration: 260, ease: 'Back.out' }); });
-    this.add.text(W / 2, 440, '신림 → 강남, 밀려오는 승객을 날려라', { fontFamily: BODY, fontSize: '28px', fontStyle: '900', color: '#ffffff', backgroundColor: '#101425d9', padding: { x: 22, y: 10 } }).setOrigin(0.5);
+    if (save.records.length) this.add.text(W / 2, 506, `최고 기록  ${save.records[0].score}점 · ${bestPassed()}역`, { fontFamily: DISPLAY, fontSize: '30px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5);
+    this.add.text(W / 2, 440, '2호선 순환, 몇 역까지 버틸 수 있을까', { fontFamily: BODY, fontSize: '28px', fontStyle: '900', color: '#ffffff', backgroundColor: '#101425d9', padding: { x: 22, y: 10 } }).setOrigin(0.5);
     button(this, W / 2, H - 210, '탭해서 탑승', () => this.scene.start('game'));
     button(this, W / 2, H - 82, `업그레이드  G ${save.gold}`, () => this.scene.start('shop'), 440, 0x2f6fd6, false).setScale(0.7);
   }
@@ -52,7 +53,7 @@ export class Title extends Phaser.Scene {
 
 export class Result extends Phaser.Scene {
   constructor() { super('result'); }
-  create(d: { score: number; reason: 'arrived' | 'squeezed'; station: string; stats: { hits: number; misses: number; maxCombo: number; bestMulti: number }; gold?: number }) {
+  create(d: { score: number; reason: 'arrived' | 'squeezed'; station: string; stats: { hits: number; misses: number; maxCombo: number; bestMulti: number }; gold?: number; passed?: number; rec?: { newBest: boolean; rank: number } }) {
     baseCam(this);
     addBg(this);
     this.add.rectangle(W / 2, H / 2, W, H, 0x0d1020, 0.86);
@@ -85,13 +86,17 @@ export class Result extends Phaser.Scene {
     stamp.add(this.add.text(0, -6, grade, { fontFamily: DISPLAY, fontSize: '110px', color: '#' + gcol.toString(16).padStart(6, '0') }).setOrigin(0.5));
     stamp.setScale(3).setAlpha(0);
     this.tweens.add({ targets: stamp, scale: 1, alpha: 1, delay: 1050, duration: 180, ease: 'Quad.in', onComplete: () => { this.cameras.main.shake(140, 0.01); sfx.boom(); } });
+    if (d.rec?.newBest) {
+      const nb = this.add.text(W / 2 - 30, cy + 30, '신기록!', { fontFamily: DISPLAY, fontSize: '30px', color: '#ffffff', backgroundColor: '#ff3b2f', padding: { x: 12, y: 4 } }).setAngle(-6).setScale(0);
+      this.tweens.add({ targets: nb, scale: 1, delay: 1100, duration: 220, ease: 'Back.out' });
+    } else if (d.rec) this.add.text(W / 2 + 92, cy + 40, `내 기록 ${d.rec.rank}위`, { fontFamily: BODY, fontSize: '22px', fontStyle: '900', color: '#6b6f7a' });
     this.add.text(W / 2 - 260, cy + 236, title, { fontFamily: DISPLAY, fontSize: '40px', color: '#' + gcol.toString(16).padStart(6, '0') });
 
     // 스탯 2x2 타일
     const rows: [string, string][] = [
       ['날려버린 사람', `${d.stats.hits}명`],
       ['최대 콤보', `${d.stats.maxCombo}`],
-      ['한 방 최다', `${d.stats.bestMulti}명`],
+      ['통과한 역', `${d.passed ?? 0}역`],
       ['정확도', `${Math.round(acc * 100)}%`],
     ];
     rows.forEach(([k, v], i) => {

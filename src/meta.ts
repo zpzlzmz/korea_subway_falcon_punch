@@ -20,14 +20,15 @@ export const UPS: Record<UpKey, { name: string; icon: string; color: number; max
 export const UP_KEYS = Object.keys(UPS) as UpKey[];
 export const cost = (k: UpKey, l: number) => Math.round(UPS[k].base * Math.pow(1.5, l));
 
-type Save = { gold: number; up: Record<UpKey, number> };
+export type Rec = { score: number; passed: number; t: number };
+type Save = { gold: number; up: Record<UpKey, number>; records: Rec[] };
 const KEY = 'subway-punch-save-v1';
-const blank = (): Save => ({ gold: 0, up: { power: 0, crit: 0, splash: 0, greed: 0, grit: 0 } });
+const blank = (): Save => ({ gold: 0, up: { power: 0, crit: 0, splash: 0, greed: 0, grit: 0 }, records: [] });
 
 function load(): Save {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (s && typeof s.gold === 'number') return { gold: s.gold, up: { ...blank().up, ...s.up } };
+    if (s && typeof s.gold === 'number') return { gold: s.gold, up: { ...blank().up, ...s.up }, records: Array.isArray(s.records) ? s.records : [] };
   } catch { /* 저장소를 못 쓰는 환경: 이번 세션만 유지 */ }
   return blank();
 }
@@ -45,3 +46,14 @@ export function buy(k: UpKey) {
   return true;
 }
 export const lvl = (k: UpKey) => save.up[k];
+
+// 내 기록 TOP 10 (점수순). 온라인 랭킹은 서버가 생기면 여기서 같이 보낸다
+export function addRecord(score: number, passed: number) {
+  const prevBest = save.records[0]?.score ?? 0;
+  save.records.push({ score, passed, t: Date.now() });
+  save.records.sort((a, b) => b.score - a.score);
+  save.records = save.records.slice(0, 10);
+  persist();
+  return { newBest: score > prevBest, rank: save.records.findIndex((r) => r.score === score) + 1 };
+}
+export const bestPassed = () => save.records.reduce((m, r) => Math.max(m, r.passed), 0);

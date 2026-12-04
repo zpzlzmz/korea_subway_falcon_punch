@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { RES, baseCam } from './res';
-import { ROUTE } from './config';
+import { stationAt } from './config';
 import { W, H, FLOOR } from './bg';
 import { DISPLAY, Game } from './game';
 import { FAMS, type Fam, type Levels } from './augment';
@@ -23,6 +23,8 @@ export class UI extends Phaser.Scene {
   augRow!: Phaser.GameObjects.Container;
   goldT!: Phaser.GameObjects.Text;
   goldN = 0;
+  winStart = -1;
+  lapT!: Phaser.GameObjects.Text;
 
   constructor() { super('ui'); }
 
@@ -51,11 +53,14 @@ export class UI extends Phaser.Scene {
     // 노선도
     const y = 128, x0 = 56, x1 = W - 56;
     this.add.rectangle((x0 + x1) / 2, y, x1 - x0, 6, 0x2fb24a);
-    ROUTE.forEach((s, i) => {
-      const x = x0 + ((x1 - x0) * i) / (ROUTE.length - 1);
-      this.dots.push(this.add.circle(x, y, s.boss ? 11 : 8, 0xffffff).setStrokeStyle(4, s.boss ? 0xff4d4d : 0x2fb24a));
-      this.names.push(this.add.text(x, y + 18, s.name.length > 4 ? s.name.slice(0, 3) + '..' : s.name, { fontFamily: BODY, fontSize: '17px', fontStyle: '700', color: s.boss ? '#ff8a8a' : '#aab2bf' }).setOrigin(0.5, 0));
-    });
+    // 순환선이라 끝이 없다: 지금 역 앞뒤 8칸만 보여준다
+    this.winStart = -1;
+    for (let i = 0; i < 8; i++) {
+      const x = x0 + ((x1 - x0) * i) / 7;
+      this.dots.push(this.add.circle(x, y, 8, 0xffffff));
+      this.names.push(this.add.text(x, y + 18, '', { fontFamily: BODY, fontSize: '17px', fontStyle: '700', color: '#aab2bf' }).setOrigin(0.5, 0));
+    }
+    this.lapT = this.add.text(W - 32, 104, '', { fontFamily: DISPLAY, fontSize: '22px', color: '#2fb24a' }).setOrigin(1, 1);
     // 게이지: 둥근 캡슐 + 아이콘 라벨
     const gauge = (yy: number, label: string, color: number, hi: number) => {
       this.add.text(32, yy, label, { fontFamily: DISPLAY, fontSize: '22px', color: '#e6e9f0' }).setOrigin(0, 0.5);
@@ -120,12 +125,22 @@ export class UI extends Phaser.Scene {
     draw(this.gSpecial, h.special, h.special >= 100);
     this.danger.setAlpha(h.squeeze > 65 ? ((h.squeeze - 65) / 35) * (0.5 + 0.5 * Math.sin(this.time.now / 70)) : 0);
     this.btn.setVisible(h.special >= 100 && !h.whirl);
-    this.dots.forEach((d, i) => {
-      const s = ROUTE[i];
+    const ws = Math.max(0, h.station - 2);
+    if (ws !== this.winStart) {
+      this.winStart = ws;
+      const st = stationAt(h.station);
+      this.lapT.setText(st.lap ? `${st.lap + 1}바퀴 · ${h.station}역 통과` : `${h.station}역 통과`);
+    }
+    this.dots.forEach((d, j) => {
+      const i = ws + j, s = stationAt(i);
+      if (this.names[j].getData('n') !== i) {
+        this.names[j].setData('n', i).setText(s.name.length > 4 ? s.name.slice(0, 3) + '..' : s.name);
+        d.setRadius(s.boss ? 11 : 8).setStrokeStyle(4, s.boss ? 0xff4d4d : 0x2fb24a);
+      }
       const done = i < h.station, cur = i === h.station;
       d.setFillStyle(done ? 0x2fb24a : cur ? (s.boss ? 0xff4d4d : 0x2fb24a) : 0xffffff);
       d.setScale(cur ? (h.riding ? 1.25 + 0.15 * Math.sin(this.time.now / 120) : 1.6) : 1);
-      this.names[i].setColor(cur ? '#ffffff' : s.boss ? '#ff8a8a' : done ? '#6f7887' : '#aab2bf');
+      this.names[j].setColor(cur ? '#ffffff' : s.boss ? '#ff8a8a' : done ? '#6f7887' : '#aab2bf');
     });
   }
 

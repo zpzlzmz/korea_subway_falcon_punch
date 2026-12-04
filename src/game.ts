@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import { RES, baseCam } from './res';
-import { C, ROUTE } from './config';
+import { C, stationAt, bossIndex, diffAt, LOOP_LEN } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
 import { FAMS, emptyLevels, type Fam, type Levels } from './augment';
-import { lvl, save, persist, STAT } from './meta';
+import { lvl, save, persist, STAT, addRecord } from './meta';
 import { sfx, unlockAudio, vibrate } from './sfx';
 
 const P_SCALE = 0.35; // 스프라이트(512px) → 월드
@@ -169,7 +169,7 @@ export class Game extends Phaser.Scene {
 
   drawWindows(mode: 'ride' | 'stop') {
     this.windowsShowing = mode;
-    const st = ROUTE[this.station];
+    const st = stationAt(this.station);
     this.streaks = [];
     this.winLayers.forEach((c, wi) => {
       c.removeAll(true);
@@ -205,8 +205,8 @@ export class Game extends Phaser.Scene {
   }
 
   stationInfo(open: boolean) {
-    const st = ROUTE[this.station];
-    return { index: this.station, name: st.name, boss: !!st.boss, open, final: this.station === ROUTE.length - 1 };
+    const st = stationAt(this.station);
+    return { index: this.station, name: st.name, boss: !!st.boss, open, final: false, lap: st.lap };
   }
 
   emitHud() {
@@ -420,7 +420,7 @@ export class Game extends Phaser.Scene {
     this.pressing = false; this.charge = 0; this.energy.stop(); this.chargeRing.setVisible(false); this.dim.setAlpha(0);
     this.scene.pause();
     this.scene.launch('aug', {
-      levels: this.lv, station: ROUTE[this.station - 1].name,
+      levels: this.lv, station: stationAt(this.station - 1).name,
       onPick: (f: Fam) => {
         this.lv[f] = Math.min(3, this.lv[f] + 1);
         this.scene.resume();
@@ -722,8 +722,8 @@ export class Game extends Phaser.Scene {
     const fromLeft = Math.random() < 0.5;
     const depth = Math.random();
     const base = lerp(0.86, 1.14, depth) * K;
-    const prog = this.station / (ROUTE.length - 1);
-    const speed = lerp(C.walkSpeed[0], C.walkSpeed[1], prog) * rand(0.8, 1.2) * (boss ? C.bossSpeedBoost : 1);
+    const prog = Math.min(1, this.station / 7);
+    const speed = lerp(C.walkSpeed[0], C.walkSpeed[1], prog) * rand(0.8, 1.2) * (boss ? C.bossSpeedBoost : 1) * Math.min(1.5, diffAt(this.station));
     const tk = `p${Math.floor(Math.random() * 5)}`;
     const x = fromLeft ? -rand(40, 140) : W + rand(40, 140);
     const y = lerp(Y0, Y1, depth);
@@ -743,7 +743,8 @@ export class Game extends Phaser.Scene {
     const facing: 1 | -1 = fromLeft ? 1 : -1;
     const tk = `b${n}`;
     const img = this.add.image(x, y, `${tk}_walkA`).setScale(P_SCALE * base * facing, P_SCALE * base);
-    this.pax.push({ img, tk, chief: n, hp: cfg.hp, maxHp: cfg.hp, stun: 0, x, y, vx: fromLeft ? cfg.speed : -cfg.speed, vy: 0, rot: 0, vrot: 0, base, state: 'walk', facing, pressing: false, t: 0, bounced: false, seed: Math.random() * 10, oa: 0, orr: 0, oh: 0, ohMax: 0 });
+    const hp = Math.round(cfg.hp * (n === 2 ? diffAt(this.station) : 1 + 0.35 * Math.floor(bossIndex(this.station) / 2)));
+    this.pax.push({ img, tk, chief: n, hp, maxHp: hp, stun: 0, x, y, vx: fromLeft ? cfg.speed : -cfg.speed, vy: 0, rot: 0, vrot: 0, base, state: 'walk', facing, pressing: false, t: 0, bounced: false, seed: Math.random() * 10, oa: 0, orr: 0, oh: 0, ohMax: 0 });
     this.game.events.emit('chief', cfg.name, n);
     this.cameras.main.shake(300, 0.008);
     sfx.boom();
@@ -791,12 +792,12 @@ export class Game extends Phaser.Scene {
   }
 
   openDoors() {
-    const st = ROUTE[this.station];
-    const prog = this.station / (ROUTE.length - 1);
+    const st = stationAt(this.station);
+    const prog = Math.min(1, this.station / 7);
     const r = st.boss ? C.bossBoard : C.normalBoard;
-    this.toBoard = Math.round(lerp(r[0], r[1], prog));
-    this.phase = this.station === ROUTE.length - 1 ? 'final' : 'doors';
-    this.phaseT = (st.boss ? C.bossDoorSeconds : C.doorSeconds) + (this.phase === 'final' ? C.finalHoldSeconds : 0);
+    this.toBoard = Math.round(lerp(r[0], r[1], prog) * diffAt(this.station));
+    this.phase = 'doors';
+    this.phaseT = (st.boss ? C.bossDoorSeconds : C.doorSeconds);
     this.spawnT = 0.25;
     this.drawWindows('stop');
     this.doorLights.forEach((l) => l.setFillStyle(st.boss ? 0xff9f8a : 0xfff2b8));
@@ -884,11 +885,11 @@ export class Game extends Phaser.Scene {
 
   stepRoute(dt: number) {
     this.phaseT -= dt;
-    const st = ROUTE[this.station];
+    const st = stationAt(this.station);
     if (this.phase === 'ride') {
       this.doorOpen = Math.max(0, this.doorOpen - dt * 3);
       this.spawnT -= dt;
-      if (this.spawnT <= 0) { this.spawn(false); this.spawnT = C.rideSpawnGap * rand(0.7, 1.3); }
+      if (this.spawnT <= 0) { this.spawn(false); this.spawnT = (C.rideSpawnGap * rand(0.7, 1.3)) / diffAt(this.station); }
       if (this.phaseT <= 0) this.openDoors();
     } else {
       this.doorOpen = Math.min(1, this.doorOpen + dt * 4);
@@ -902,6 +903,7 @@ export class Game extends Phaser.Scene {
         this.station++; this.phase = 'ride'; this.phaseT = C.rideSeconds; this.spawnT = 1;
         this.drawWindows('ride');
         this.game.events.emit('station', this.stationInfo(false));
+        if (this.station % LOOP_LEN === 0) this.time.delayedCall(200, () => this.game.events.emit('bigtext', `${this.station / LOOP_LEN + 1}바퀴째!`, '승객이 더 거칠어집니다', '#ff7a2c'));
         this.time.delayedCall(450, () => !this.over && this.offerAugment());
       }
     }
@@ -1069,10 +1071,11 @@ export class Game extends Phaser.Scene {
     }
     if (reason === 'arrived') this.addGold(100);
     save.gold += this.gold; persist();
+    const rec = addRecord(this.score, this.station);
     this.game.events.emit('finish', reason);
     this.time.delayedCall(1300, () => {
       this.scene.stop('ui');
-      this.scene.start('result', { score: this.score, reason, station: ROUTE[this.station].name, stats: this.stats, gold: this.gold });
+      this.scene.start('result', { score: this.score, reason, station: stationAt(this.station).name, stats: this.stats, gold: this.gold, passed: this.station, rec });
     });
   }
 }
