@@ -135,9 +135,9 @@ export class Title extends Phaser.Scene {
       g.fillStyle(open ? l.color : 0x3a3f50, 1).fillCircle(84, y, 32);
       objs.push(g);
       objs.push(this.add.text(84, y, l.short, { fontFamily: DISPLAY, fontSize: '32px', color: '#ffffff' }).setOrigin(0.5).setDepth(102));
-      objs.push(this.add.text(134, y - 42, l.name + (on ? '  (선택됨)' : ''), { fontFamily: DISPLAY, fontSize: '27px', color: open ? '#ffffff' : '#7d8596' }).setDepth(102));
+      objs.push(this.add.text(134, y - 42, l.name + (l.id === 'l2' ? '  ∞ 무한 순환' : (s.cleared ?? {})[l.id] ? '  ✔ 완주' : '') + (on ? '  (선택됨)' : ''), { fontFamily: DISPLAY, fontSize: '27px', color: open ? '#ffffff' : '#7d8596' }).setDepth(102));
       objs.push(this.add.text(134, y - 6, open ? l.rule : `최고 기록 ${l.unlock}역을 넘기면 열립니다`, { fontFamily: BODY, fontSize: '18px', fontStyle: '700', color: '#cfd5df' }).setDepth(102));
-      objs.push(this.add.text(134, y + 22, `${l.stops[0][0]} → ${l.stops[l.stops.length - 1][0]} · ${l.stops.length}개 역 · 보스 ${l.stops.filter((x) => x[1] === 'b').length}`, { fontFamily: BODY, fontSize: '15px', fontStyle: '700', color: '#8a93a3' }).setDepth(102));
+      objs.push(this.add.text(134, y + 22, `${l.stops[0][0]} → ${l.stops[l.stops.length - 1][0]} · ${l.id === 'l2' ? '끝없이 돎' : `종점까지 ${l.stops.length}개 역`} · 보스 ${l.stops.filter((x) => x[1] === 'b').length}`, { fontFamily: BODY, fontSize: '15px', fontStyle: '700', color: '#8a93a3' }).setDepth(102));
       const z = this.add.zone(W / 2, y, W - 60, ch).setDepth(103).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => {
         if (!open) { sfx.error(); return; }
@@ -179,7 +179,7 @@ export class Title extends Phaser.Scene {
 
 export class Result extends Phaser.Scene {
   constructor() { super('result'); }
-  create(d: { score: number; reason: 'arrived' | 'squeezed'; station: string; stats: { hits: number; misses: number; maxCombo: number; bestMulti: number }; gold?: number; passed?: number; rec?: { newBest: boolean; rank: number }; mode?: string; rush?: number; kills?: number; mb?: { best: number; isNew: boolean } }) {
+  create(d: { score: number; reason: 'arrived' | 'squeezed'; station: string; stats: { hits: number; misses: number; maxCombo: number; bestMulti: number }; gold?: number; passed?: number; rec?: { newBest: boolean; rank: number }; mode?: string; rush?: number; kills?: number; mb?: { best: number; isNew: boolean }; line?: string }) {
     music.play('end');
     baseCam(this);
     addBg(this);
@@ -189,7 +189,7 @@ export class Result extends Phaser.Scene {
     // 결과 타이틀 띠
     const band = this.add.container(W / 2, top);
     band.add(this.add.rectangle(0, 0, W + 40, 104, win ? 0x2fb24a : 0xc21f26).setAngle(-3));
-    band.add(this.add.text(0, 0, d.mode === 'gold' ? '월급날 특급 종료!' : d.mode === 'boss' ? `보스 ${d.rush ?? 0}마리 처치` : d.mode === 'time' ? `60초 동안 ${d.kills ?? 0}명!` : d.mode === 'endless' ? `보스 ${d.rush ?? 0}마리 연속 격파` : d.mode === 'hard' ? `야근 모드 ${d.passed ?? 0}역` : win ? '강남역 하차 성공!' : `${d.station}역에서 끼였다`, { fontFamily: DISPLAY, fontSize: '60px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 8 }).setOrigin(0.5).setAngle(-3));
+    band.add(this.add.text(0, 0, d.mode === 'gold' ? '월급날 특급 종료!' : d.mode === 'boss' ? `보스 ${d.rush ?? 0}마리 처치` : d.mode === 'time' ? `60초 동안 ${d.kills ?? 0}명!` : d.mode === 'endless' ? `보스 ${d.rush ?? 0}마리 연속 격파` : d.mode === 'hard' ? `야근 모드 ${d.passed ?? 0}역` : d.line ? `${d.line} 완주!` : win ? `${d.station}역 하차 성공!` : `${d.station}역에서 끼였다`, { fontFamily: DISPLAY, fontSize: '60px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 8 }).setOrigin(0.5).setAngle(-3));
     band.setScale(1.6, 0); this.tweens.add({ targets: band, scaleX: 1, scaleY: 1, duration: 260, ease: 'Back.out' });
     if (d.mb) {
       const mt = this.add.text(W / 2, top + 76, d.mb.isNew ? '모드 신기록!' : `모드 최고 기록 ${kfmt(d.mb.best)}`, { fontFamily: DISPLAY, fontSize: '30px', color: d.mb.isNew ? '#ffd23a' : '#cfd5df', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5).setDepth(5);

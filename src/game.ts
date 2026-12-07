@@ -142,6 +142,8 @@ export class Game extends Phaser.Scene {
   rushKills = 0;
   kills0 = 0;
   get kills() { return life().kills - this.kills0; }
+  // 2호선만 끝없이 순환. 다른 노선은 종점에서 끝난다 (완주)
+  get lineEnd() { return this.routeMode && LINE.id !== 'l2' && this.station === LOOP_LEN - 1; }
   get routeMode() { return this.mode === 'normal' || this.mode === 'hard'; }
   rushT = 0;
   init(d?: { mode?: Mode }) {
@@ -261,7 +263,7 @@ export class Game extends Phaser.Scene {
           const sign = this.add.container(WIN.w / 2, 46);
           sign.add(this.add.rectangle(0, 0, 200, 46, 0xffffff).setStrokeStyle(4, LINE.color));
           sign.add(this.add.circle(-76, 0, 16, LINE.color));
-          sign.add(this.add.text(-76, 1, '2', { fontFamily: DISPLAY, fontSize: '20px', color: '#fff' }).setOrigin(0.5));
+          sign.add(this.add.text(-76, 1, LINE.short, { fontFamily: DISPLAY, fontSize: '20px', color: '#fff' }).setOrigin(0.5));
           sign.add(this.add.text(14, 1, st.name, { fontFamily: DISPLAY, fontSize: '26px', color: '#222' }).setOrigin(0.5));
           c.add(sign);
         }
@@ -1029,8 +1031,9 @@ export class Game extends Phaser.Scene {
     const r = st.boss ? C.bossBoard : C.normalBoard;
     this.toBoard = Math.round(lerp(r[0], r[1], prog) * diffAt(this.station) * (this.routeMode ? Math.min(st.boss || this.station < 6 ? 1.35 : 9, crowdMul(st.crowd)) : 1)); // 보스역·초반은 완만하게
     if (this.routeMode && st.crowd >= 120) this.time.delayedCall(700, () => !this.over && this.game.events.emit('bigtext', '지옥철!', `${st.name}역 출근길 혼잡도 ${st.crowd}%`, '#ff3b2f'));
-    this.phase = 'doors';
+    this.phase = this.lineEnd ? 'final' : 'doors';
     this.phaseT = (st.boss ? C.bossDoorSeconds : C.doorSeconds);
+    if (this.lineEnd) this.time.delayedCall(400, () => !this.over && this.game.events.emit('bigtext', '종점!', `${st.name}역 · 다 잡으면 노선 완주`, '#ffd23a'));
     this.spawnT = 0.25;
     this.drawWindows('stop');
     this.doorLights.forEach((l) => l.setFillStyle(st.boss ? 0xff9f8a : 0xfff2b8));
@@ -1363,6 +1366,8 @@ export class Game extends Phaser.Scene {
       this.hero.setTexture(hk('charge')).setTint(0xff8888);
     }
     if (reason === 'arrived') this.addGold(100);
+    const cleared = reason === 'arrived' && this.routeMode && LINE.id !== 'l2';
+    if (cleared) { this.addGold(this.killGold() * 300); const s = save as any; s.cleared = { ...(s.cleared ?? {}), [LINE.id + (this.mode === 'hard' ? '_hard' : '')]: true }; }
     lifeAdd('runs'); lifeMax('bestCombo', this.stats.maxCombo);
     save.gold += this.gold; persist(); // 경험치는 얻을 때마다 이미 반영됨
     const rec = this.mode === 'normal' ? addRecord(this.score, this.station) : undefined;
@@ -1370,7 +1375,7 @@ export class Game extends Phaser.Scene {
     this.game.events.emit('finish', reason);
     this.time.delayedCall(1300, () => {
       this.scene.stop('ui');
-      this.scene.start('result', { score: this.score, reason, station: stationAt(this.station).name, stats: this.stats, gold: this.gold, passed: this.station, rec, mode: this.mode, rush: this.rushKills, kills: this.kills, mb });
+      this.scene.start('result', { score: this.score, reason, station: stationAt(this.station).name, stats: this.stats, gold: this.gold, passed: this.station, rec, mode: this.mode, rush: this.rushKills, kills: this.kills, mb, line: cleared ? LINE.name : undefined });
     });
   }
 }

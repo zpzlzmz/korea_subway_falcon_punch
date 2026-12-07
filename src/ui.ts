@@ -1,4 +1,4 @@
-import { LINE } from './config';
+import { LINE, LOOP_LEN } from './config';
 import Phaser from 'phaser';
 import { RES, baseCam } from './res';
 import { stationAt } from './config';
@@ -171,6 +171,8 @@ export class UI extends Phaser.Scene {
         this.names[j].setData('n', i).setText(s.name.length > 4 ? s.name.slice(0, 3) + '..' : s.name);
         d.setRadius(s.boss ? 11 : 8).setStrokeStyle(4, s.boss ? 0xff4d4d : s.crowd >= 120 ? 0xff9a2c : LINE.color);
       }
+      const past = LINE.id !== 'l2' && i >= LOOP_LEN; // 종점 너머는 감춤
+      d.setVisible(!past); this.names[j].setVisible(!past);
       const done = i < h.station, cur = i === h.station;
       d.setFillStyle(done ? LINE.color : cur ? (s.boss ? 0xff4d4d : LINE.color) : 0xffffff);
       d.setScale(cur ? (h.riding ? 1.25 + 0.15 * Math.sin(this.time.now / 120) : 1.6) : 1);

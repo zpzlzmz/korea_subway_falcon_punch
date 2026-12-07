@@ -64,7 +64,7 @@ export const crowdMul = (pct: number) => (pct >= 120 ? Math.min(2.6, 1 + (pct - 
 export type LineId = 'l2' | 'l9' | 'l1' | 'sb' | 'l3' | 'l4' | 'l5' | 'l7' | 'gj' | 'ar';
 export type Line = { id: LineId; name: string; short: string; color: number; css: string; rule: string; unlock: number; stops: Stop[]; feature?: number[]; gold: number; hp: number; ride: number; spawn: number; event: number; bossHp: number; speed: number };
 export const LINES: Line[] = [
-  { id: 'l2', name: '2호선', short: '2', color: 0x2fb24a, css: '#2fb24a', rule: '끝없는 순환 · 기본 노선', unlock: 0, stops: L2, gold: 1, hp: 1, ride: 1, spawn: 1, event: 0, bossHp: 1, speed: 1 },
+  { id: 'l2', name: '2호선', short: '2', color: 0x2fb24a, css: '#2fb24a', rule: '무한 던전: 끝없이 돌며 점점 강해진다', unlock: 0, stops: L2, gold: 1, hp: 1, ride: 1, spawn: 1, event: 0, bossHp: 1, speed: 1 },
   { id: 'l9', name: '9호선 급행', short: '9', color: 0xbda55d, css: '#bda55d', rule: '역 간격이 짧고 사람이 몰린다 · 골드 1.4배', unlock: 8, stops: L9, gold: 1.4, hp: 1, ride: 0.7, spawn: 1.3, event: 0, bossHp: 1, speed: 1.05 },
   { id: 'l1', name: '1호선', short: '1', color: 0x2a5caa, css: '#4a7ccf', rule: '돌발 상황이 잦고 보스가 단단하다 · 골드 1.5배', unlock: 12, stops: L1, gold: 1.5, hp: 1.1, ride: 1, spawn: 1, event: 0.3, bossHp: 1.4, speed: 1 },
   { id: 'sb', name: '신분당선', short: 'S', color: 0xd4003b, css: '#e0335f', rule: '비싼 요금만큼 승객도 독하다 · 골드 2배', unlock: 16, stops: SB, gold: 2, hp: 1.6, ride: 1, spawn: 1, event: 0.1, bossHp: 1.3, speed: 1.12 },
