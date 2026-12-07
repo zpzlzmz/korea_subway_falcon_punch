@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { RES, baseCam } from './res';
-import { C, stationAt, bossIndex, diffAt, LOOP_LEN } from './config';
+import { C, stationAt, bossIndex, diffAt, LOOP_LEN, MOBS, mobPool, BOSS_ROT } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
 import { FAMS, emptyLevels, type Fam, type Levels } from './augment';
 import { gearAtk, gearArmor, gearCrit, gearGold, openBox, rarName, rarColor, itemName } from './gear';
@@ -28,7 +28,7 @@ interface Pax {
 export interface Stats { hits: number; misses: number; maxCombo: number; bestMulti: number }
 
 // 바닥 깊이 범위와 원근 배율
-const Y0 = FLOOR - 50, Y1 = FLOOR + 100;
+const Y0 = FLOOR - 85, Y1 = FLOOR + 120; // 객실 앞뒤로 더 넓게
 const persp = (y: number) => 1 + (y - FLOOR) * 0.0011;
 
 // 큰 숫자 줄여 쓰기: 1234 → 1.2K
@@ -867,14 +867,17 @@ export class Game extends Phaser.Scene {
     const base = lerp(0.86, 1.14, depth) * K;
     const prog = Math.min(1, this.station / 7);
     const speed = lerp(C.walkSpeed[0], C.walkSpeed[1], prog) * rand(0.8, 1.2) * (boss ? C.bossSpeedBoost : 1) * Math.min(1.5, diffAt(this.station));
-    const tk = `p${Math.floor(Math.random() * 5)}`;
+    // 이번 구간의 새 빌런이 절반 정도 나온다
+    const { pool, featured } = mobPool(this.station);
+    const mi = featured.length && Math.random() < 0.5 ? featured[Math.floor(Math.random() * featured.length)] : pool[Math.floor(Math.random() * pool.length)];
+    const tk = `p${mi}`;
     const x = fromLeft ? -rand(40, 140) : W + rand(40, 140);
     const y = lerp(Y0, Y1, depth);
     const img = this.add.image(x, y, `${tk}_walkA`);
     const facing: 1 | -1 = fromLeft ? 1 : -1;
     img.setScale(P_SCALE * base * facing, P_SCALE * base);
-    const hp = this.mobHp();
-    this.pax.push({ img, tk, chief: -1, hp, maxHp: hp, stun: 0, x, y, vx: fromLeft ? speed : -speed, vy: 0, rot: 0, vrot: 0, base, state: 'walk', facing, pressing: false, t: 0, bounced: false, seed: Math.random() * 10, oa: 0, orr: 0, oh: 0, ohMax: 0 });
+    const hp = this.mobHp() * MOBS[mi].hp, sp = speed * MOBS[mi].sp;
+    this.pax.push({ img, tk, chief: -1, hp, maxHp: hp, stun: 0, x, y, vx: fromLeft ? sp : -sp, vy: 0, rot: 0, vrot: 0, base, state: 'walk', facing, pressing: false, t: 0, bounced: false, seed: Math.random() * 10, oa: 0, orr: 0, oh: 0, ohMax: 0 });
   }
 
   // 보스 등장: 반대편 문에서 천천히 걸어온다. 체력바가 있고 여러 대 맞아야 쓰러진다
@@ -1055,7 +1058,7 @@ export class Game extends Phaser.Scene {
     if (this.spawnT <= 0) { this.spawn(false); this.spawnT = rand(1.0, 1.6); }
     if (!this.chiefAlive()) {
       this.rushT -= dt;
-      if (this.rushT <= 0) { this.rushT = 1.6; this.spawnChief(this.rushKills % 2); }
+      if (this.rushT <= 0) { this.rushT = 1.6; this.spawnChief(BOSS_ROT[this.rushKills % BOSS_ROT.length]); }
     }
     this.game.events.emit('modeinfo', `보스 러시 · ${this.rushKills}마리 · ${Math.ceil(Math.max(0, this.modeT))}초`);
   }
@@ -1178,7 +1181,7 @@ export class Game extends Phaser.Scene {
         if (p.stun <= 0) {
           const s2 = Math.sin(this.time_ * (p.chief === 2 ? 18 : 7) + p.seed);
           // 보스는 쿵쿵 4프레임 걷기 (킥라니는 킥보드라 2프레임 그대로)
-          const BW: Record<number, string[]> = { 0: ['walkC', 'walkP', 'walkD', 'walkP'], 1: ['walkC', 'walkP', 'walkA', 'walkP'] };
+          const BW: Record<number, string[]> = { 0: ['walkC', 'walkP', 'walkD', 'walkP'], 1: ['walkC', 'walkP', 'walkA', 'walkP'], 3: ['walkC', 'walkP', 'walkD', 'walkP'], 4: ['walkC', 'walkP', 'walkD', 'walkP'], 5: ['walkC', 'walkP', 'walkD', 'walkP'] };
           const fr = BW[p.chief] ? BW[p.chief][((Math.floor(this.time_ * 5 + p.seed) % 4) + 4) % 4] : s2 > 0 ? 'walkA' : 'walkB';
           p.img.setTexture(`${p.tk}_${p.pressing ? 'press' : fr}`);
         }

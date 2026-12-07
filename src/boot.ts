@@ -73,7 +73,7 @@ export class Boot extends Phaser.Scene {
       const img = new Image();
       img.onload = () => {
         this.textures.addImage(key, img);
-        const m = /^p(\d)_walkA$/.exec(key);
+        const m = /^p(\d+)_walkA$/.exec(key);
         if (m) { this.textures.addImage(`p${m[1]}_stand`, img); META_[`p${m[1]}_stand`] = META_[key]; finish(); }
         finish();
       };
