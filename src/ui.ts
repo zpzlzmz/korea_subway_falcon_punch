@@ -5,7 +5,7 @@ import { stationAt } from './config';
 import { W, H, FLOOR } from './bg';
 import { DISPLAY, Game } from './game';
 import { FAMS, type Fam, type Levels } from './augment';
-import { hk, xpState, xpNeed, save, kfmt } from './meta';
+import { hk, xpState, xpNeed, save, kfmt, bestPassed } from './meta';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 
@@ -163,7 +163,7 @@ export class UI extends Phaser.Scene {
     if (ws !== this.winStart) {
       this.winStart = ws;
       const st = stationAt(h.station);
-      if (!this.modeOn) this.lapT.setText(st.lap ? `${st.lap + 1}바퀴 · ${h.station}역 통과` : `${h.station}역 통과`);
+      if (!this.modeOn) { const bp = bestPassed(); this.lapT.setText(h.station === 0 ? `출발! 첫 역까지 버티기${bp ? ` · 최고 ${bp}역` : ''}` : `${st.lap ? `${st.lap + 1}바퀴 · ` : ''}${h.station}역 통과${bp ? ` · 최고 ${bp}역` : ''}`); }
     }
     this.dots.forEach((d, j) => {
       const i = ws + j, s = stationAt(i);

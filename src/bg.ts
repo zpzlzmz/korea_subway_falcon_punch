@@ -3,7 +3,7 @@ import { INK } from './art';
 export const W = 720;
 // 세로 길이는 화면 비율에 맞춘다 (19.5:9 폰에서 위아래 검은 띠 없이 꽉 차게)
 export const H = Math.round(Math.min(1600, Math.max(1280, (W * window.innerHeight) / Math.max(1, window.innerWidth))));
-export const FLOOR = H - 230; // 발 위치
+export const FLOOR = H - 190; // 발 위치 (화면 구성 개편: 바닥 쪽으로 내림)
 export const LINE2 = '#2fb24a';
 // 객실 내부는 바닥 기준으로 배치하고, 화면이 길면 남는 위쪽은 천장으로 채운다
 export const DY = FLOOR - 1010;

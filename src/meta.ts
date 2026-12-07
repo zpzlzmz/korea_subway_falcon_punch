@@ -74,7 +74,7 @@ export const bestPassed = () => save.records.reduce((m, r) => Math.max(m, r.pass
 export type Perk = { crit?: number; special?: number; boss?: number; shock?: number };
 export const CHARS: { id: string; name: string; cost: number; perkText: string; perk: Perk }[] = [
   { id: 'h', name: '신입 사원', cost: 0, perkText: '특기 없음 · 균형형', perk: {} },
-  { id: 'c1', name: '칼퇴 김대리', cost: 1200, perkText: '크리티컬 확률 +8%', perk: { crit: 0.08 } },
+  { id: 'c1', name: '칼퇴 김대리', cost: 500, perkText: '크리티컬 확률 +8%', perk: { crit: 0.08 } },
   { id: 'c2', name: '야근 개발자', cost: 2000, perkText: '필살 게이지 +35%', perk: { special: 0.35 } },
   { id: 'c3', name: '근육 과장', cost: 3000, perkText: '보스 피해 +25%, 충격파 +15%', perk: { boss: 0.25, shock: 0.15 } },
 ];
@@ -121,7 +121,7 @@ export function petTap(id: string): 'sel' | 'off' | 'buy' | 'gold' {
 
 // 코스튬: 지금은 신입 사원 전용. 겉모습 + 작은 보너스
 export const COSTUMES: { id: string; char: string; name: string; cost: number; text: string; special?: number; gold?: number }[] = [
-  { id: 'k1', char: 'h', name: '추리닝 출근', cost: 1000, text: '필살 게이지 +10%', special: 0.1 },
+  { id: 'k1', char: 'h', name: '추리닝 출근', cost: 700, text: '필살 게이지 +10%', special: 0.1 },
   { id: 'k2', char: 'h', name: '불금 하와이안', cost: 2000, text: '골드 +10%', gold: 0.1 },
 ];
 function cs() { const s = save as any; if (!s.cos) { s.cos = []; s.cosSel = {}; } return s as { cos: string[]; cosSel: Record<string, string> }; }

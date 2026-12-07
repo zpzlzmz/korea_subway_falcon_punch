@@ -136,7 +136,7 @@ export const C = {
   rideSpawnGap: 0.8,
   walkSpeed: [130, 250],
   bossSpeedBoost: 1.35,
-  zoneHalf: 96,
+  zoneHalf: 112, // 승객이 주인공에 겹쳐 쌓이지 않게
   squeezePerSec: 7,
   squeezeQueueBonus: 0.18,
   squeezeRecover: 12,
