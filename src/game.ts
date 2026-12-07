@@ -1122,7 +1122,7 @@ export class Game extends Phaser.Scene {
         else { p.x += p.vx * dt; p.pressing = false; }
         stop = Math.max(stop, Math.abs(p.x - cx) - half) + half * 1.15;
       });
-      if (queued) rate += C.squeezePerSec * (1 + C.squeezeQueueBonus * (queued - 1)) * this.squeezeMul;
+      if (queued) rate += C.squeezePerSec * (1 + C.squeezeQueueBonus * (queued - 1)) * this.squeezeMul * (1 + this.station * 0.05); // 갈수록 미는 힘도 세짐
     });
     // 보스는 군중 뒤에 묻혀 화면 밖에 걸리지 않게
     for (const p of this.pax) if (p.chief >= 0 && p.state === 'walk' && p.t > 1.2) p.x = Phaser.Math.Clamp(p.x, 110, W - 110);

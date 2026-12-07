@@ -2,7 +2,7 @@
 export type UpKey = 'power' | 'crit' | 'critDmg' | 'bigCrit' | 'splash' | 'greed' | 'grit';
 // 능력치 공식: 한 곳에서 관리 (밸런스는 여기만 고치면 된다). 10레벨을 다 올려도 '조금 더 세다' 수준
 export const STAT = {
-  powerDmg: (l: number) => 1 + l * 0.1, // 공격력 Lv당 +10% (최대 30레벨 = 4배)
+  powerDmg: (l: number) => 1 + l * 0.06, // 공격력 Lv당 +6% (최대 30레벨 = 2.8배)
   knock: (l: number) => 1 + Math.min(10, l) * 0.03, // 날리는 힘 최대 +30%
   crit: (l: number) => 0.03 + l * 0.025, // 크리티컬 확률 최대 28%
   critDmg: (l: number) => 2 + l * 0.1, // 크리티컬 배율 2배 → 최대 4배
@@ -80,10 +80,10 @@ export function buyChar(id: string) {
 }
 export function selectChar(id: string) { if (save.chars.includes(id)) { save.sel = id; persist(); } }
 
-// 경험치와 레벨: 영구. 레벨당 공격력 +3%, 골드 +1%
+// 경험치와 레벨: 영구. 레벨당 공격력 +2%, 골드 +1%
 export const xpNeed = (lv: number) => Math.round(25 * Math.pow(1.18, lv - 1));
 export function xpState() { const s = save as any; if (!s.lv) { s.lv = 1; s.xp = 0; } return s as { lv: number; xp: number }; }
-export const lvAtk = () => 1 + (xpState().lv - 1) * 0.03;
+export const lvAtk = () => 1 + (xpState().lv - 1) * 0.02;
 export const lvGold = () => 1 + (xpState().lv - 1) * 0.01;
 // 경험치를 더하고, 오른 레벨 수를 돌려준다
 export function addXp(n: number) {

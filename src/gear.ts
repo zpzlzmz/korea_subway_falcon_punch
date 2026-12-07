@@ -20,13 +20,13 @@ export const NAMES: Record<Slot, string[]> = {
   c: ['무선 이어폰', '스마트워치', '법인카드', '행운의 사원증', '황금 커피 쿠폰'],
 };
 const BASE = {
-  w: [0.2, 0.4, 0.7, 1.1, 1.7], // 공격력 +%
+  w: [0.1, 0.2, 0.35, 0.55, 0.85], // 공격력 +%
   a: [0.05, 0.08, 0.12, 0.16, 0.22], // 압박 -%
   cc: [0.02, 0.03, 0.05, 0.07, 0.1], // 크리 +%p
   cg: [0.1, 0.2, 0.35, 0.55, 0.8], // 골드 +%
 };
 export const MAX_LV = 15;
-const lvMul = (lv: number) => 1 + lv * 0.1; // 강화 1당 기본치 +10%
+const lvMul = (lv: number) => 1 + lv * 0.08; // 강화 1당 기본치 +8%
 
 export const atkPct = (it?: Item) => (it ? BASE.w[it.rar] * lvMul(it.lv) : 0);
 export const armorPct = (it?: Item) => (it ? BASE.a[it.rar] * lvMul(it.lv) : 0);
