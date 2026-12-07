@@ -7,7 +7,7 @@ import { music } from './music';
 import { ACHS, achMul, achDone, achClaimed, achReady, claimAch, life, MOB_INFO, BOSS_INFO, codexSeen } from './achieve';
 import { C } from './config';
 import { RAR, SLOT_NAME, MAX_LV, BOX_COST, items, equipped, isEquipped, openBox, openBoxes, equip, sell, sellPrice, enhance, enhanceCost, enhanceRate, statText, itemName, rarName, rarColor, tier, mates, merge, mergeAll, type Item, type Slot } from './gear';
-import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, xpState, CHARS, buyChar, selectChar, PETS, ownsPet, curPet, petTap, dunLeft, useDun, DUN_PER_DAY, COSTUMES, ownsCostume, wearing, costumeTap, CHARS as CH2, kfmt, persist, daily, MISSIONS, ATTEND, attend, canAttend, missionGold, missionsReady, offlinePending, claimOffline, touchSeen, OFFLINE_CAP_MIN, type UpKey } from './meta';
+import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, xpState, CHARS, buyChar, selectChar, PETS, ownsPet, curPet, petTap, dunLeft, useDun, DUN_PER_DAY, COSTUMES, ownsCostume, wearing, costumeTap, CHARS as CH2, kfmt, persist, daily, MISSIONS, ATTEND, attend, canAttend, missionGold, missionsReady, modeBest, HARD_UNLOCK, offlinePending, claimOffline, touchSeen, OFFLINE_CAP_MIN, type UpKey } from './meta';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 
@@ -99,7 +99,7 @@ export class Title extends Phaser.Scene {
     this.add.text(W / 2, 440, '2호선 순환, 몇 역까지 버틸 수 있을까', { fontFamily: BODY, fontSize: '28px', fontStyle: '900', color: '#ffffff', backgroundColor: '#101425d9', padding: { x: 22, y: 10 } }).setOrigin(0.5);
     button(this, W / 2, H - 210, '탭해서 탑승', () => this.scene.start('game', { mode: 'normal' }));
     // 아래 메뉴 4칸
-    ([['캐릭터', 'chars', 0x7a4fd6], ['장비', 'gear', 0xc2453c], ['강화', 'shop', 0x2f6fd6], ['던전', 'dungeon', 0x1d8f6a], ['미션', 'missions', 0xd68a1d], ['업적', 'codex', 0x8a5a2b]] as const).forEach(([label, key, col], i) => {
+    ([['캐릭터', 'chars', 0x7a4fd6], ['장비', 'gear', 0xc2453c], ['강화', 'shop', 0x2f6fd6], ['모드', 'dungeon', 0x1d8f6a], ['미션', 'missions', 0xd68a1d], ['업적', 'codex', 0x8a5a2b]] as const).forEach(([label, key, col], i) => {
       const bt = button(this, W / 2 + (i - 2.5) * 116, H - 82, label, () => this.scene.start(key), 200, col, false).setScale(0.55);
       if ((key === 'missions' && missionsReady()) || (key === 'codex' && achReady())) {
         const dot = this.add.circle(bt.x + 54, bt.y - 30, 13, 0xff3b2f).setStrokeStyle(3, 0xffffff).setDepth(20);
@@ -145,7 +145,7 @@ export class Title extends Phaser.Scene {
 
 export class Result extends Phaser.Scene {
   constructor() { super('result'); }
-  create(d: { score: number; reason: 'arrived' | 'squeezed'; station: string; stats: { hits: number; misses: number; maxCombo: number; bestMulti: number }; gold?: number; passed?: number; rec?: { newBest: boolean; rank: number }; mode?: string; rush?: number }) {
+  create(d: { score: number; reason: 'arrived' | 'squeezed'; station: string; stats: { hits: number; misses: number; maxCombo: number; bestMulti: number }; gold?: number; passed?: number; rec?: { newBest: boolean; rank: number }; mode?: string; rush?: number; kills?: number; mb?: { best: number; isNew: boolean } }) {
     music.play('end');
     baseCam(this);
     addBg(this);
@@ -155,8 +155,12 @@ export class Result extends Phaser.Scene {
     // 결과 타이틀 띠
     const band = this.add.container(W / 2, top);
     band.add(this.add.rectangle(0, 0, W + 40, 104, win ? 0x2fb24a : 0xc21f26).setAngle(-3));
-    band.add(this.add.text(0, 0, d.mode === 'gold' ? '월급날 특급 종료!' : d.mode === 'boss' ? `보스 ${d.rush ?? 0}마리 처치` : win ? '강남역 하차 성공!' : `${d.station}역에서 끼였다`, { fontFamily: DISPLAY, fontSize: '60px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 8 }).setOrigin(0.5).setAngle(-3));
+    band.add(this.add.text(0, 0, d.mode === 'gold' ? '월급날 특급 종료!' : d.mode === 'boss' ? `보스 ${d.rush ?? 0}마리 처치` : d.mode === 'time' ? `60초 동안 ${d.kills ?? 0}명!` : d.mode === 'endless' ? `보스 ${d.rush ?? 0}마리 연속 격파` : d.mode === 'hard' ? `야근 모드 ${d.passed ?? 0}역` : win ? '강남역 하차 성공!' : `${d.station}역에서 끼였다`, { fontFamily: DISPLAY, fontSize: '60px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 8 }).setOrigin(0.5).setAngle(-3));
     band.setScale(1.6, 0); this.tweens.add({ targets: band, scaleX: 1, scaleY: 1, duration: 260, ease: 'Back.out' });
+    if (d.mb) {
+      const mt = this.add.text(W / 2, top + 76, d.mb.isNew ? '모드 신기록!' : `모드 최고 기록 ${kfmt(d.mb.best)}`, { fontFamily: DISPLAY, fontSize: '30px', color: d.mb.isNew ? '#ffd23a' : '#cfd5df', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5).setDepth(5);
+      if (d.mb.isNew) { this.tweens.add({ targets: mt, scale: 1.12, yoyo: true, repeat: -1, duration: 420 }); this.time.delayedCall(900, () => sfx.fanfare()); }
+    }
 
     // 카드
     const cy = top + 120, ch = 640;
@@ -230,7 +234,7 @@ export class Result extends Phaser.Scene {
     const gl = this.add.text(W / 2 + 70, cy + ch + 46, `+${kfmt(d.gold ?? 0)} 골드  ·  보유 ${kfmt(save.gold)}`, { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 8 }).setOrigin(0.5).setAlpha(0);
     this.tweens.add({ targets: gl, alpha: 1, delay: 800, duration: 200 });
     button(this, W / 2 - 175, H - 130, '업그레이드', () => this.scene.start('shop'), 290, 0x2f6fd6, false);
-    button(this, W / 2 + 165, H - 130, '다시 출근', () => this.scene.start('game', { mode: 'normal' }), 330);
+    button(this, W / 2 + 165, H - 130, d.mode === 'time' || d.mode === 'hard' ? '다시 도전' : '다시 출근', () => this.scene.start('game', { mode: d.mode === 'time' || d.mode === 'hard' ? d.mode : 'normal' }), 330);
   }
 }
 
@@ -612,36 +616,42 @@ export class Dungeon extends Phaser.Scene {
     addBg(this);
     this.add.rectangle(W / 2, H / 2, W, H, 0x0d1020, 0.88);
     const top = Math.max(90, (H - 1280) / 2 + 90);
-    this.add.text(W / 2, top, '특별 던전', { fontFamily: DISPLAY, fontSize: '68px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5);
-    this.add.text(W / 2, top + 70, `하루 ${DUN_PER_DAY}번씩 · 내 최고 기록 근처 난이도`, { fontFamily: BODY, fontSize: '24px', fontStyle: '700', color: '#9aa3b2' }).setOrigin(0.5);
-    const list: { m: 'gold' | 'boss'; name: string; text: string; color: number; icon: string }[] = [
-      { m: 'gold', name: '월급날 특급', text: '45초 동안 승객이 쏟아진다\n골드 3배 · 끼여도 안 죽음', color: 0xf5c542, icon: 'light_02' },
-      { m: 'boss', name: '퇴근길 보스 러시', text: '90초 동안 보스가 계속 나온다\n잡을 때마다 장비 상자 1개', color: 0xff5a3c, icon: 'flare_01' },
+    this.add.text(W / 2, top, '특별 모드', { fontFamily: DISPLAY, fontSize: '68px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5);
+    this.add.text(W / 2, top + 70, `특별 모드 5종 · 일부는 하루 ${DUN_PER_DAY}번`, { fontFamily: BODY, fontSize: '24px', fontStyle: '700', color: '#9aa3b2' }).setOrigin(0.5);
+    type DM = 'gold' | 'boss' | 'endless' | 'time' | 'hard';
+    const list: { m: DM; name: string; text: string; color: number; icon: string; daily: boolean }[] = [
+      { m: 'gold', name: '월급날 특급', text: '45초 동안 승객이 쏟아진다\n골드 3배 · 끼여도 안 죽음', color: 0xf5c542, icon: 'light_02', daily: true },
+      { m: 'boss', name: '퇴근길 보스 러시', text: '90초 동안 보스가 계속 나온다\n잡을 때마다 장비 상자 1개', color: 0xff5a3c, icon: 'flare_01', daily: true },
+      { m: 'endless', name: '무한 보스 러시', text: '끼일 때까지 보스가 끝없이, 점점 단단해진다\n3마리마다 상자 · 최고 ' + modeBest('endless').best + '마리', color: 0xd94bff, icon: 'twirl_02', daily: true },
+      { m: 'time', name: '60초 타임어택', text: '60초 동안 최대한 많이 날려라\n무제한 · 최고 ' + modeBest('time').best + '명', color: 0x3ad1ff, icon: 'star_06', daily: false },
+      { m: 'hard', name: '야근 모드', text: '체력 1.8배, 압박 1.3배, 돌발 상황 자주\n골드 2.5배 · 최고 ' + modeBest('hard').best + '역', color: 0x8a93a3, icon: 'scorch_01', daily: false },
     ];
+    const ch = 178, gap = 14, y0 = top + 130 + ch / 2;
     list.forEach((dn, i) => {
-      const y = top + 300 + i * 340;
-      const left = dunLeft(dn.m);
+      const y = y0 + i * (ch + gap);
+      const locked = dn.m === 'hard' && bestPassed() < HARD_UNLOCK;
+      const left = dn.daily ? dunLeft(dn.m as 'gold') : 1;
       const c = this.add.container(W / 2, y);
       const g = this.add.graphics();
-      g.fillStyle(0x1c2030, 1).fillRoundedRect(-320, -150, 640, 300, 24).lineStyle(5, dn.color, 1).strokeRoundedRect(-320, -150, 640, 300, 24);
+      g.fillStyle(0x1c2030, 1).fillRoundedRect(-325, -ch / 2, 650, ch, 22).lineStyle(4, locked ? 0x3a3f50 : dn.color, 1).strokeRoundedRect(-325, -ch / 2, 650, ch, 22);
       c.add(g);
-      c.add(this.add.circle(-210, -10, 90, 0x0b0d1a).setStrokeStyle(4, dn.color));
-      const ic = this.add.image(-210, -10, 'fx_' + dn.icon).setTint(dn.color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.9);
+      c.add(this.add.circle(-252, 0, 58, 0x0b0d1a).setStrokeStyle(4, dn.color));
+      const ic = this.add.image(-252, 0, 'fx_' + dn.icon).setTint(locked ? 0x555a66 : dn.color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.6);
       c.add(ic);
       this.tweens.add({ targets: ic, angle: 360, duration: 5000, repeat: -1 });
-      c.add(this.add.text(-90, -110, dn.name, { fontFamily: DISPLAY, fontSize: '42px', color: '#ffffff' }));
-      c.add(this.add.text(-90, -50, dn.text, { fontFamily: BODY, fontSize: '23px', fontStyle: '700', color: '#cfd5df', lineSpacing: 6 }));
-      const ok = left > 0;
-      const bb = this.add.rectangle(110, 90, 300, 70, ok ? dn.color : 0x5a5f6e).setStrokeStyle(4, 0x1d1a24).setInteractive({ useHandCursor: true });
+      c.add(this.add.text(-176, -ch / 2 + 16, dn.name, { fontFamily: DISPLAY, fontSize: '34px', color: locked ? '#7d8596' : '#ffffff' }));
+      c.add(this.add.text(-176, -ch / 2 + 62, locked ? `최고 기록 ${HARD_UNLOCK}역을 넘기면 열립니다` : dn.text, { fontFamily: BODY, fontSize: '19px', fontStyle: '700', color: '#cfd5df', lineSpacing: 4 }));
+      const ok = left > 0 && !locked;
+      const bb = this.add.rectangle(195, ch / 2 - 34, 230, 50, ok ? dn.color : 0x5a5f6e).setStrokeStyle(3, 0x1d1a24).setInteractive({ useHandCursor: true });
       c.add(bb);
-      c.add(this.add.text(110, 90, ok ? `입장 (${left}/${DUN_PER_DAY})` : '오늘은 끝', { fontFamily: DISPLAY, fontSize: '30px', color: '#1d1a24' }).setOrigin(0.5));
+      c.add(this.add.text(195, ch / 2 - 34, locked ? '잠김' : !dn.daily ? '입장' : ok ? `입장 (${left}/${DUN_PER_DAY})` : '오늘은 끝', { fontFamily: DISPLAY, fontSize: '24px', color: '#1d1a24' }).setOrigin(0.5));
       bb.on('pointerup', () => {
-        if (!useDun(dn.m)) { sfx.error(); return; }
+        if (!ok || (dn.daily && !useDun(dn.m as 'gold'))) { sfx.error(); return; }
         unlockAudio(); sfx.punch(1);
         this.scene.start('game', { mode: dn.m });
       });
     });
-    const back = this.add.text(W / 2, H - 70, '타이틀로', { fontFamily: BODY, fontSize: '28px', fontStyle: '700', color: '#aab2bf' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    const back = this.add.text(W / 2, H - 40, '타이틀로', { fontFamily: BODY, fontSize: '28px', fontStyle: '700', color: '#aab2bf' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
     back.on('pointerup', () => this.scene.start('title'));
   }
 }

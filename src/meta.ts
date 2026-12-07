@@ -137,15 +137,24 @@ export function costumeTap(id: string): 'on' | 'off' | 'buy' | 'gold' {
 }
 
 // 특별 던전: 하루 3번씩
-export type Mode = 'normal' | 'gold' | 'boss';
+export type Mode = 'normal' | 'gold' | 'boss' | 'time' | 'endless' | 'hard';
+// 모드별 최고 기록 (타임어택: 처치 수, 무한 보스: 보스 수, 야근: 역 수)
+export function modeBest(m: 'time' | 'endless' | 'hard', v?: number): { best: number; isNew: boolean } {
+  const s = save as any; s.modeBest = s.modeBest ?? {};
+  const old = s.modeBest[m] ?? 0;
+  if (v !== undefined && v > old) { s.modeBest[m] = v; persist(); return { best: v, isNew: true }; }
+  return { best: old, isNew: false };
+}
+export const HARD_UNLOCK = 10;
 export const DUN_PER_DAY = 3;
 function ds() {
   const s = save as any, today = new Date().toDateString();
-  if (!s.dun || s.dun.date !== today) s.dun = { date: today, gold: 0, boss: 0 };
-  return s.dun as { date: string; gold: number; boss: number };
+  if (!s.dun || s.dun.date !== today) s.dun = { date: today, gold: 0, boss: 0, endless: 0 };
+  s.dun.endless = s.dun.endless ?? 0;
+  return s.dun as { date: string; gold: number; boss: number; endless: number };
 }
-export const dunLeft = (m: 'gold' | 'boss') => DUN_PER_DAY - ds()[m];
-export function useDun(m: 'gold' | 'boss') { if (dunLeft(m) <= 0) return false; ds()[m]++; persist(); return true; }
+export const dunLeft = (m: 'gold' | 'boss' | 'endless') => DUN_PER_DAY - ds()[m];
+export function useDun(m: 'gold' | 'boss' | 'endless') { if (dunLeft(m) <= 0) return false; ds()[m]++; persist(); return true; }
 
 // ── 방치 보상: 게임을 꺼 둔 동안에도 골드가 쌓인다 (최대 8시간)
 export const OFFLINE_CAP_MIN = 480;

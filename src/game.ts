@@ -2,10 +2,10 @@ import Phaser from 'phaser';
 import { RES, baseCam } from './res';
 import { C, stationAt, bossIndex, diffAt, LOOP_LEN, MOBS, mobPool, BOSS_ROT } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
-import { lifeAdd, lifeMax, lifeMob, lifeBoss } from './achieve';
+import { lifeAdd, lifeMax, lifeMob, lifeBoss, life } from './achieve';
 import { FAMS, INSTS, isInst, emptyLevels, type Card, type Levels } from './augment';
 import { gearAtk, gearArmor, gearCrit, gearGold, openBox, rarName, rarColor, itemName } from './gear';
-import { lvl, save, persist, STAT, addRecord, hk, curChar, addXp, lvAtk, lvGold, xpState, xpNeed, curPet, curCostume, bestPassed, type Mode, kfmt, track, touchSeen } from './meta';
+import { lvl, save, persist, STAT, addRecord, hk, curChar, addXp, lvAtk, lvGold, xpState, xpNeed, curPet, curCostume, bestPassed, type Mode, kfmt, track, touchSeen, modeBest } from './meta';
 import { sfx, unlockAudio, vibrate, calm } from './sfx';
 import { music } from './music';
 
@@ -57,7 +57,7 @@ export class Game extends Phaser.Scene {
   get whirlDmg() { return this.atk * [10, 12, 14, 18][this.lv.whirl]; }
   get specialMul() { return this.evSpecial * [1, 1.5, 2, 2][this.lv.whirl] * (1 + (curChar().perk.special ?? 0) + (curCostume()?.special ?? 0)); }
   get whirlSecs() { return C.whirlSeconds + [0, 0, 0.6, 1.2][this.lv.whirl]; }
-  get squeezeMul() { return [1, 0.75, 0.6, 0.55][this.lv.guard] * STAT.grit(lvl('grit')) * gearArmor(); }
+  get squeezeMul() { return (this.mode === 'hard' ? 1.3 : 1) * [1, 0.75, 0.6, 0.55][this.lv.guard] * STAT.grit(lvl('grit')) * gearArmor(); }
   // 이번 판 골드 (끝나면 저장)
   gold = 0;
   goldF = 0;
@@ -66,8 +66,8 @@ export class Game extends Phaser.Scene {
   runAtk = 1; shields = 0; evAtk = 1; evGold = 1; evSpecial = 1; evSqueeze = 1; evSpawn = 1; event = ''; dark: Phaser.GameObjects.RenderTexture | null = null; darkLight: Phaser.GameObjects.Image | null = null; tint: Phaser.GameObjects.Rectangle | null = null;
   // 콤보 보너스: 콤보 1당 +2%, 50콤보에서 최대 +100%
   get comboMul() { return 1 + Math.min(1, this.combo * 0.02); }
-  mobHp() { return 35 * Math.pow(1.2, this.station) * (this.mode === 'gold' ? 0.5 : 1); }
-  killGold() { return (1 + this.station * 0.15) * Math.pow(1.06, this.station) * (this.mode === "gold" ? 3 : 1); } // 적 체력이 복리로 크니 보상도 복리로 (더 느리게)
+  mobHp() { return 35 * Math.pow(1.2, this.station) * (this.mode === 'gold' ? 0.5 : this.mode === 'hard' ? 1.8 : 1); }
+  killGold() { return (1 + this.station * 0.15) * Math.pow(1.06, this.station) * (this.mode === "gold" ? 3 : this.mode === "hard" ? 2.5 : 1); } // 적 체력이 복리로 크니 보상도 복리로 (더 느리게)
   xpF = 0;
   gainXp(n: number) {
     this.xpF += n;
@@ -140,10 +140,13 @@ export class Game extends Phaser.Scene {
   modeT = 0;
   modeEnd = 0;
   rushKills = 0;
+  kills0 = 0;
+  get kills() { return life().kills - this.kills0; }
+  get routeMode() { return this.mode === 'normal' || this.mode === 'hard'; }
   rushT = 0;
   init(d?: { mode?: Mode }) {
     this.mode = d?.mode ?? 'normal';
-    this.modeT = this.mode === 'boss' ? 90 : 45; this.modeEnd = performance.now() + this.modeT * 1000; this.rushKills = 0; this.rushT = 1.2;
+    this.modeT = { boss: 90, gold: 45, time: 60 }[this.mode as 'boss'] ?? Infinity; this.modeEnd = performance.now() + this.modeT * 1000; this.rushKills = 0; this.rushT = 1.2; this.kills0 = life().kills;
     Object.assign(this, {
       pax: [], heroPose: 'idle', punchAlt: false, idleTex: '', squeezeRate: 0, heroPoseT: 0, heroDir: 1, heroLunge: 0, heroX: W / 2, heroY: FLOOR, heroReturnT: 0, lv: emptyLevels(), reflexT: 0, gold: 0, goldF: 0, xpF: 0, petT: 1, petBusy: false, hitstop: 0, slow: 1, slowT: 0, time_: 0,
       station: 0, phase: 'ride', phaseT: C.rideSeconds, toBoard: 0, spawnT: 0.8, doorOpen: 0,
@@ -177,7 +180,7 @@ export class Game extends Phaser.Scene {
     cam.shakeEffect.update = () => {};
     this.events.on('postupdate', (_t: number, d: number) => this.stepShake(Math.min(d / 1000, 0.05)));
     addBg(this);
-    if (this.mode !== 'normal') this.station = Math.max(0, bestPassed() - (this.mode === 'gold' ? 3 : 2));
+    if (!this.routeMode) this.station = Math.max(0, bestPassed() - (this.mode === 'gold' ? 3 : 2));
     this.buildWindows();
     // 문 (양끝)
     [0, W].forEach((x, i) => {
@@ -1010,9 +1013,9 @@ export class Game extends Phaser.Scene {
     this.gainXp(cfg.bonus / 20 * (1 + this.station * 0.1));
     this.special = Math.min(100, this.special + 40);
     this.game.events.emit('bigtext', 'K.O.!', `${cfg.name} 격파 +${cfg.bonus}`, '#ff3b2f');
-    if (this.mode === 'boss') {
+    if (this.mode === 'boss' || this.mode === 'endless') {
       this.rushKills++;
-      const it = openBox(true);
+      const it = this.mode === 'boss' || this.rushKills % 3 === 0 ? openBox(true) : null;
       if (it) this.time.delayedCall(900, () => this.game.events.emit('bigtext', '장비 상자!', `${rarName(it)}급 ${itemName(it)}`, '#' + rarColor(it).toString(16).padStart(6, '0')));
     }
   }
@@ -1038,7 +1041,7 @@ export class Game extends Phaser.Scene {
     const raw = Math.min(deltaMs / 1000, 0.05);
     if (this.over) return;
     // 던전 제한 시간은 실제 시간으로 (히트스톱·슬로모에 늘어나지 않게)
-    if (this.mode !== 'normal') { this.modeT = (this.modeEnd - performance.now()) / 1000; if (this.modeT <= 0) { this.finish('arrived'); return; } }
+    if (isFinite(this.modeEnd)) { this.modeT = (this.modeEnd - performance.now()) / 1000; if (this.modeT <= 0) { this.finish('arrived'); return; } }
     // 충전은 실시간
     if (this.pressing) {
       this.holdT += raw;
@@ -1117,9 +1120,9 @@ export class Game extends Phaser.Scene {
   stepGold(dt: number) {
     this.doorOpen = Math.min(1, this.doorOpen + dt * 4);
     this.spawnT -= dt;
-    if (this.spawnT <= 0) { this.spawn(false); this.spawnT = rand(0.22, 0.4); }
+    if (this.spawnT <= 0) { this.spawn(false); this.spawnT = this.mode === 'time' ? rand(0.18, 0.32) : rand(0.22, 0.4); }
     this.squeeze = Math.min(this.squeeze, 90);
-    this.game.events.emit('modeinfo', `월급날 특급 · ${Math.ceil(Math.max(0, this.modeT))}초`);
+    this.game.events.emit('modeinfo', this.mode === 'time' ? `타임어택 · ${this.kills}명 · ${Math.ceil(Math.max(0, this.modeT))}초` : `월급날 특급 · ${Math.ceil(Math.max(0, this.modeT))}초`);
   }
 
   // 퇴근길 보스 러시: 보스가 끝없이, 잡을 때마다 장비 상자
@@ -1131,12 +1134,12 @@ export class Game extends Phaser.Scene {
       this.rushT -= dt;
       if (this.rushT <= 0) { this.rushT = 1.6; this.spawnChief(BOSS_ROT[this.rushKills % BOSS_ROT.length]); }
     }
-    this.game.events.emit('modeinfo', `보스 러시 · ${this.rushKills}마리 · ${Math.ceil(Math.max(0, this.modeT))}초`);
+    this.game.events.emit('modeinfo', this.mode === 'endless' ? `무한 보스 · ${this.rushKills}마리 · 최고 ${modeBest('endless').best}` : `보스 러시 · ${this.rushKills}마리 · ${Math.ceil(Math.max(0, this.modeT))}초`);
   }
 
   stepRoute(dt: number) {
-    if (this.mode === 'gold') return this.stepGold(dt);
-    if (this.mode === 'boss') return this.stepBoss(dt);
+    if (this.mode === 'gold' || this.mode === 'time') return this.stepGold(dt);
+    if (this.mode === 'boss' || this.mode === 'endless') return this.stepBoss(dt);
     this.phaseT -= dt;
     const st = stationAt(this.station);
     if (this.phase === 'ride') {
@@ -1163,10 +1166,10 @@ export class Game extends Phaser.Scene {
         this.drawWindows('ride');
         this.game.events.emit('station', this.stationInfo(false));
         this.clearEvent();
-        if (this.station >= 2 && !stationAt(this.station).boss && this.mode === 'normal' && Math.random() < 0.4) this.time.delayedCall(1200, () => !this.over && this.startEvent());
+        if (this.station >= 2 && !stationAt(this.station).boss && this.routeMode && Math.random() < (this.mode === 'hard' ? 0.7 : 0.4)) this.time.delayedCall(1200, () => !this.over && this.startEvent());
         if (this.station % LOOP_LEN === 0) this.time.delayedCall(200, () => this.game.events.emit('bigtext', `${this.station / LOOP_LEN + 1}바퀴째!`, '승객이 더 거칠어집니다', '#ff7a2c'));
         // 증강은 2역마다: 12장이 한 바퀴(23역)에 걸쳐 나오게 해서 중반에 다 차버리지 않게
-        if (this.station % 2 === 0) this.time.delayedCall(450, () => !this.over && this.mode === 'normal' && this.offerAugment());
+        if (this.station % 2 === 0) this.time.delayedCall(450, () => !this.over && this.routeMode && this.offerAugment());
       }
     }
   }
@@ -1359,10 +1362,11 @@ export class Game extends Phaser.Scene {
     lifeAdd('runs'); lifeMax('bestCombo', this.stats.maxCombo);
     save.gold += this.gold; persist(); // 경험치는 얻을 때마다 이미 반영됨
     const rec = this.mode === 'normal' ? addRecord(this.score, this.station) : undefined;
+    const mb = this.mode === 'time' ? modeBest('time', this.kills) : this.mode === 'endless' ? modeBest('endless', this.rushKills) : this.mode === 'hard' ? modeBest('hard', this.station) : undefined;
     this.game.events.emit('finish', reason);
     this.time.delayedCall(1300, () => {
       this.scene.stop('ui');
-      this.scene.start('result', { score: this.score, reason, station: stationAt(this.station).name, stats: this.stats, gold: this.gold, passed: this.station, rec, mode: this.mode, rush: this.rushKills });
+      this.scene.start('result', { score: this.score, reason, station: stationAt(this.station).name, stats: this.stats, gold: this.gold, passed: this.station, rec, mode: this.mode, rush: this.rushKills, kills: this.kills, mb });
     });
   }
 }
