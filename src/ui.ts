@@ -50,7 +50,7 @@ export class UI extends Phaser.Scene {
 
   create() {
     baseCam(this);
-    this.dots = []; this.names = []; this.comboN = 0; this.lastMs = 0; this.goldN = 0; this.modeOn = false; this.shownScore = 0; this.targetScore = 0;
+    this.dots = []; this.names = []; this.bigQ = []; this.bigBusy = false; this.comboN = 0; this.lastMs = 0; this.goldN = 0; this.modeOn = false; this.shownScore = 0; this.targetScore = 0;
     // HUD 띠: 카메라가 줌/이동해도 게임 화면이 비치지 않게
     this.add.rectangle(0, 0, W, 244, 0x161922).setOrigin(0);
     this.add.rectangle(0, 240, W, 4, LINE.color).setOrigin(0);
@@ -103,6 +103,11 @@ export class UI extends Phaser.Scene {
     on('hud', this.onHud);
     on('station', this.onStation);
     on('bigtext', this.bigText);
+    on('toast', (t: string, col: string) => {
+      const x = this.add.text(W / 2, 410, t, { fontFamily: DISPLAY, fontSize: '30px', color: col, backgroundColor: '#161922e6', padding: { x: 18, y: 8 } }).setOrigin(0.5).setAlpha(0);
+      this.tweens.add({ targets: x, alpha: 1, y: 400, duration: 160 });
+      this.tweens.add({ targets: x, alpha: 0, delay: 1600, duration: 260, onComplete: () => x.destroy() });
+    });
     const EV: Record<string, [string, string]> = { brake: ['급정거', '#ff7a2c'], blackout: ['정전 · 골드 1.5배', '#9fb4ff'], rush: ['출근 러시 · 골드 2배', '#ff5a4a'], fever: ['럭키 칸 · 골드·필살 2배', '#ffd23a'], heat: ['냉방 고장 · 공격 +25%', '#ff7a5a'] };
     const badge = this.add.text(W / 2, 352, '', { fontFamily: DISPLAY, fontSize: '28px', color: '#ffffff', backgroundColor: '#161922', padding: { x: 16, y: 8 } }).setOrigin(0.5).setVisible(false);
     on('event', (e: string) => {
@@ -231,7 +236,12 @@ export class UI extends Phaser.Scene {
     this.tweens.add({ targets: c, x: -W, delay: 1400, duration: 180, ease: 'Cubic.in', onComplete: () => c.destroy() });
   }
 
+  // 큰 글자는 한 번에 하나만: 앞 글자가 끝나면 다음 것을 띄운다 (겹침 방지)
+  bigQ: [string, string, string][] = []; bigBusy = false;
   bigText(main: string, sub: string, color: string) {
+    if (this.bigBusy) { if (this.bigQ.length < 3) this.bigQ.push([main, sub, color]); return; }
+    this.bigBusy = true;
+    this.time.delayedCall(820, () => { this.bigBusy = false; const n = this.bigQ.shift(); if (n) this.bigText(...n); });
     const c = this.add.container(W / 2, FLOOR - 420);
     c.add(this.add.text(0, 0, main, { fontFamily: DISPLAY, fontSize: '104px', color, stroke: '#1d1a24', strokeThickness: 14 }).setOrigin(0.5));
     c.add(this.add.text(0, 90, sub, { fontFamily: DISPLAY, fontSize: '54px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5));

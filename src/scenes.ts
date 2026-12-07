@@ -216,7 +216,9 @@ export class Result extends Phaser.Scene {
     const total = d.stats.hits + d.stats.misses;
     const acc = total ? d.stats.hits / total : 0;
     const pp = d.passed ?? 0;
-    const [grade, gcol, title] = pp >= 15 ? ['S', 0xff3b2f, '출근길 지배자'] : pp >= 10 ? ['A', 0xff7a2c, '프로 출근러'] : pp >= 5 ? ['B', 0x2f6fd6, '평범한 직장인'] : ['C', 0x6b6f7a, '오늘은 졌다'];
+    // 등급은 내 기록 대비: 신기록이면 S/A, 기록 근처면 B, 보스 1마리라도 잡았거나 첫 역을 넘겼으면 C가 아니다
+    const bestP = Math.max(1, bestPassed()), ratio = pp / bestP, nb = !!d.rec?.newBest && pp >= 3;
+    const [grade, gcol, title] = nb && pp >= 10 ? ['S', 0xff3b2f, '출근길 지배자'] : nb ? ['A', 0xff7a2c, '신기록 출근러'] : ratio >= 0.8 ? ['A', 0xff7a2c, '프로 출근러'] : ratio >= 0.5 || pp >= 4 ? ['B', 0x2f6fd6, '오늘도 무사히'] : ['C', 0x6b6f7a, '오늘은 졌다'];
     const stamp = this.add.container(W / 2 + 262, cy + 20).setAngle(12).setDepth(6); // 카드 모서리에 쾅 찍힌 도장
     stamp.add(this.add.circle(0, 0, 80, 0xfaf7ef).setStrokeStyle(10, gcol));
     stamp.add(this.add.circle(0, 0, 64).setStrokeStyle(3, gcol));
