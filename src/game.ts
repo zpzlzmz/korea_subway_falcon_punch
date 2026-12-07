@@ -935,7 +935,7 @@ export class Game extends Phaser.Scene {
     sfx.boom(); this.time.delayedCall(120, () => sfx.boom());
     vibrate([80, 40, 160]);
     this.score += cfg.bonus;
-    this.addGold((cfg.bonus / 10) * (1 + this.station * 0.1) * (this.mode === 'boss' ? 0.3 : 1));
+    this.time.delayedCall(300, () => sfx.coin()); this.addGold((cfg.bonus / 10) * (1 + this.station * 0.1) * (this.mode === 'boss' ? 0.3 : 1));
     this.gainXp(cfg.bonus / 20 * (1 + this.station * 0.1));
     this.special = Math.min(100, this.special + 40);
     this.game.events.emit('bigtext', 'K.O.!', `${cfg.name} 격파 +${cfg.bonus}`, '#ff3b2f');

@@ -1,7 +1,40 @@
-// 효과음은 전부 WebAudio로 합성. 외부 파일/라이선스 없음.
+// 효과음: CC0 음원(Kenney Impact/Interface Sounds, Juhani Junkala 512 Sound Effects)을 쓰고,
+// 아직 디코딩 전이면 WebAudio 합성음으로 대신한다. 라이선스는 src/sounds/LICENSE.txt
+const RAW = import.meta.glob('./sounds/*.mp3', { eager: true, query: '?inline', import: 'default' }) as Record<string, string>;
+const URLS: Record<string, string> = {};
+for (const [p, u] of Object.entries(RAW)) URLS[p.split('/').pop()!.replace('.mp3', '')] = u;
+const BUF: Partial<Record<string, AudioBuffer>> = {};
+const PEND: Partial<Record<string, Promise<AudioBuffer | null>>> = {};
+export function loadBuf(name: string): Promise<AudioBuffer | null> {
+  if (BUF[name]) return Promise.resolve(BUF[name]);
+  if (PEND[name]) return PEND[name];
+  const u = URLS[name];
+  if (!ctx || !u) return Promise.resolve(null);
+  const c = ctx;
+  PEND[name] = new Promise<AudioBuffer | null>((res) => {
+    try {
+      const bin = atob(u.split(',')[1]); const a = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+      c.decodeAudioData(a.buffer, (b) => { BUF[name] = b; res(b); }, () => res(null));
+    } catch { res(null); }
+  });
+  return PEND[name];
+}
+function play(name: string, vol = 1, rate = 1): boolean {
+  const b = BUF[name];
+  if (!ctx || !b) { if (ctx) loadBuf(name); return false; }
+  const s = ctx.createBufferSource(), g = ctx.createGain();
+  s.buffer = b; s.playbackRate.value = rate; g.gain.value = vol;
+  s.connect(g).connect(master); s.start();
+  return true;
+}
+const pick = (base: string, n: number) => base + Math.floor(Math.random() * n);
+const jit = () => 0.92 + Math.random() * 0.16;
 let ctx: AudioContext | null = null;
 let master: GainNode;
 
+const hooks: (() => void)[] = [];
+export const onUnlock = (f: () => void) => hooks.push(f);
 export function unlockAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try {
@@ -10,6 +43,8 @@ export function unlockAudio() {
     master.gain.value = 0.55;
     const comp = ctx.createDynamicsCompressor();
     master.connect(comp).connect(ctx.destination);
+    Object.keys(URLS).filter((k) => !k.startsWith('bgm_')).forEach((k) => loadBuf(k));
+    hooks.forEach((f) => f());
   } catch { ctx = null; }
 }
 
@@ -53,17 +88,23 @@ export const sfx = {
   punch(power = 1) {
     if (!ctx) return;
     const p = 0.9 + Math.random() * 0.2;
+    if (play(power > 1.1 ? pick('punchH', 5) : pick('punchM', 5), Math.min(1.4, 0.9 * power), jit())) {
+      thump(160 * p, 45, 0.14, 0.5 * power); // 저음 보강
+      return;
+    }
     thump(180 * p, 45, 0.16, 0.9 * power);
     crack(0.09, 2200 * p, 0.7 * power, 1.2);
     crack(0.05, 5000, 0.3 * power);
   },
   bonk() {
     if (!ctx) return;
+    if (play('soft', 0.9, jit())) return;
     thump(420, 160, 0.12, 0.35);
     crack(0.06, 900, 0.3, 3);
   },
   boom() {
     if (!ctx) return;
+    if (play(Math.random() < 0.5 ? 'boom1' : 'boom2', 0.75, jit())) { thump(120, 30, 0.5, 0.7); return; }
     thump(120, 30, 0.6, 1);
     crack(0.5, 400, 0.8, 0.5);
     crack(0.2, 3000, 0.4);
@@ -81,6 +122,7 @@ export const sfx = {
   },
   whoosh(dur = 0.25) {
     if (!ctx) return;
+    if (dur < 0.4 && play('swing', 0.55, 0.85 + Math.random() * 0.3)) return;
     const c = ctx, t = c.currentTime;
     const n = noise(dur), f = c.createBiquadFilter(), g = c.createGain();
     f.type = 'bandpass'; f.Q.value = 1.5;
@@ -105,6 +147,13 @@ export const sfx = {
       o.start(t); o.stop(t + 0.5);
     });
   },
+  click() { if (ctx && !play('ui_click', 0.9)) this.bonk(); },
+  select() { if (ctx && !play('ui_select', 0.9)) this.bonk(); },
+  open() { if (ctx && !play('ui_open', 0.9)) this.bonk(); },
+  error() { if (ctx && !play('ui_error', 0.8)) this.bonk(); },
+  coin() { if (ctx && !play('coins', 0.8)) this.combo(6); },
+  reward() { if (ctx && !play('powerup', 0.7)) this.boom(); },
+  fanfare() { if (ctx && !play('fanfare', 0.8)) this.chime(false); },
   combo(n: number) {
     if (!ctx) return;
     const c = ctx, t = c.currentTime;
@@ -125,3 +174,10 @@ export function vibrate(p: number | number[]) {
   try { (navigator as any).vibrate?.(p); } catch {}
 }
 export const audio = () => (ctx ? { ctx, master } : null);
+
+// 첫 터치/키 입력에서 오디오 켜기 (브라우저 자동재생 정책)
+if (typeof window !== 'undefined') {
+  (window as any).__sfxBuf = BUF;
+  window.addEventListener('pointerdown', unlockAudio);
+  window.addEventListener('keydown', unlockAudio);
+}

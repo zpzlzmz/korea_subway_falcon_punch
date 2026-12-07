@@ -1,0 +1,8 @@
+All audio in this folder is CC0 1.0 (public domain dedication). Free for commercial use, no attribution required.
+
+- punchH*, punchM*, soft: Kenney "Impact Sounds" (kenney.nl), CC0
+- ui_*: Kenney "Interface Sounds" (kenney.nl), CC0
+- boom1, boom2, coin, coins, fanfare, powerup, swing: Juhani Junkala, "The Essential Retro Video Game Sound Effects Collection [512 sounds]" (opengameart.org), CC0
+- bgm_menu, bgm_game, bgm_boss, bgm_end: Juhani Junkala, "5 Chiptunes (Action)" — Title Screen, Level 1, Level 3, Ending (opengameart.org/content/5-chiptunes-action), CC0
+
+Converted to mono MP3.

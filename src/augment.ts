@@ -104,7 +104,7 @@ export class Augment extends Phaser.Scene {
         this.tweens.add({ targets: burst, scale: 4, alpha: 0, angle: 90, duration: 520, ease: 'Cubic.out' });
         this.tweens.add({ targets: ring, scale: 4.5, alpha: 0, duration: 460, ease: 'Cubic.out' });
         this.cameras.main.flash(120, 255, 255, 255);
-        sfx.boom();
+        sfx.boom(); sfx.reward();
       });
       this.time.delayedCall(640, () => {
         this.tweens.add({ targets: [c, dim], alpha: 0, duration: 180, onComplete: () => { this.scene.stop(); d.onPick(f); } });
