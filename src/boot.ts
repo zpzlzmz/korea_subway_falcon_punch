@@ -56,7 +56,7 @@ export class Boot extends Phaser.Scene {
       done++;
       t.setText(`출근 준비 중... ${Math.round((done / total) * 100)}%`);
       if (done === total) {
-        const go = () => this.scene.start('title');
+        const go = () => { this.scene.start('title'); this.scene.launch('trans'); };
         // 폰트가 늦게 오면 기다리지 않는다
         Promise.race([
           // 한글 웹폰트는 글자 범위별로 쪼개져 있어서, 실제로 쓰는 글자를 넘겨야 그 조각까지 받는다

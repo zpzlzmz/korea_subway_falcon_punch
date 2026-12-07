@@ -6,6 +6,7 @@ import { FAMS, emptyLevels, type Fam, type Levels } from './augment';
 import { gearAtk, gearArmor, gearCrit, gearGold, openBox, RAR, itemName } from './gear';
 import { lvl, save, persist, STAT, addRecord, hk, curChar, addXp, lvAtk, lvGold, xpState, xpNeed, curPet, curCostume, bestPassed, type Mode } from './meta';
 import { sfx, unlockAudio, vibrate } from './sfx';
+import { music } from './music';
 
 const P_SCALE = 0.35; // 스프라이트(512px) → 월드
 const K = 1.32; // 캐릭터를 크게: 화면에서 사람이 잘 보여야 때리는 맛이 난다
@@ -83,6 +84,9 @@ export class Game extends Phaser.Scene {
   keys?: Record<string, Phaser.Input.Keyboard.Key>;
   // 시간
   hitstop = 0;
+  // 화면 흔들림: 트라우마 방식 (game-feel). 타격이 트라우마를 더하고 초당 1.2씩 줄며, 흔들림 = 트라우마²
+  trauma = 0;
+  heroSquash = 0;
   slow = 1;
   slowT = 0;
   time_ = 0;
@@ -146,8 +150,29 @@ export class Game extends Phaser.Scene {
     });
   }
 
+  addTrauma(t: number) { this.trauma = Math.min(1, this.trauma + t); }
+  stepShake(raw: number) {
+    const cam = this.cameras.main, fx = cam.shakeEffect as any;
+    this.trauma = Math.max(0, this.trauma - 1.2 * raw);
+    const a = this.trauma * this.trauma;
+    if (a < 0.0005) { fx.isRunning = false; fx._offsetX = fx._offsetY = 0; cam.setRotation(0); return; }
+    const t = performance.now() / 1000;
+    // 매 프레임 무작위 대신 부드러운 노이즈(여러 사인 합)로 흔든다
+    const n = (k: number) => Math.sin(t * 47 + k) * 0.6 + Math.sin(t * 83 + k * 2.3) * 0.4;
+    fx.isRunning = true;
+    fx._offsetX = 26 * a * n(1) * cam.zoom;
+    fx._offsetY = 18 * a * n(7) * cam.zoom;
+    cam.setRotation(0.03 * a * n(13));
+  }
   create() {
     baseCam(this);
+    music.play(this.mode === 'boss' ? 'boss' : 'game');
+    // 기존 shake(시간, 세기) 호출은 세기를 트라우마로 바꿔서 쌓는다 (작은 타격 0.1, 중간 0.3, 큰 한 방 0.6~0.8)
+    const cam = this.cameras.main as any;
+    this.trauma = 0;
+    cam.shake = (_d: number, i = 0.01) => { this.addTrauma(Math.min(0.85, (typeof i === 'number' ? i : 0.01) * 26)); return cam; };
+    cam.shakeEffect.update = () => {};
+    this.events.on('postupdate', (_t: number, d: number) => this.stepShake(Math.min(d / 1000, 0.05)));
     addBg(this);
     if (this.mode !== 'normal') this.station = Math.max(0, bestPassed() - (this.mode === 'gold' ? 3 : 2));
     this.buildWindows();
@@ -422,6 +447,7 @@ export class Game extends Phaser.Scene {
     this.heroDir = dir as 1 | -1;
     this.hero.setFlipX(dir < 0);
     this.punchAlt = !this.punchAlt;
+    this.heroSquash = 1;
     this.setHero(this.punchAlt ? 'punch2' : 'punch', 0.14);
     this.heroLunge = 26;
     const crit = Math.random() < STAT.crit(lvl('crit')) + (curChar().perk.crit ?? 0) + gearCrit();
@@ -926,6 +952,7 @@ export class Game extends Phaser.Scene {
     this.doorLights.forEach((l) => l.setFillStyle(st.boss ? 0xff9f8a : 0xfff2b8));
     sfx.chime(!!st.boss);
     if (st.boss) this.cameras.main.shake(400, 0.006);
+    music.play(st.boss || this.mode === 'boss' ? 'boss' : 'game');
     if (st.chief !== undefined) this.time.delayedCall(900, () => !this.over && this.spawnChief(st.chief!));
     this.game.events.emit('station', this.stationInfo(true));
   }
@@ -1054,6 +1081,7 @@ export class Game extends Phaser.Scene {
       }
       if (this.phaseT <= 0 && !this.chiefAlive()) {
         if (this.phase === 'final') return this.finish('arrived');
+        music.play('game');
         this.station++; this.phase = 'ride'; this.phaseT = C.rideSeconds; this.spawnT = 1;
         this.drawWindows('ride');
         this.game.events.emit('station', this.stationInfo(false));
@@ -1146,7 +1174,10 @@ export class Game extends Phaser.Scene {
       if (p.state === 'walk' && p.chief >= 0) {
         if (p.stun <= 0) {
           const s2 = Math.sin(this.time_ * (p.chief === 2 ? 18 : 7) + p.seed);
-          p.img.setTexture(`${p.tk}_${p.pressing ? 'press' : s2 > 0 ? 'walkA' : 'walkB'}`);
+          // 보스는 쿵쿵 4프레임 걷기 (킥라니는 킥보드라 2프레임 그대로)
+          const BW: Record<number, string[]> = { 0: ['walkC', 'walkP', 'walkD', 'walkP'], 1: ['walkC', 'walkP', 'walkA', 'walkP'] };
+          const fr = BW[p.chief] ? BW[p.chief][((Math.floor(this.time_ * 5 + p.seed) % 4) + 4) % 4] : s2 > 0 ? 'walkA' : 'walkB';
+          p.img.setTexture(`${p.tk}_${p.pressing ? 'press' : fr}`);
         }
         const sc = P_SCALE * p.base;
         p.img.setScale(sc * p.facing, sc).setRotation(0).setDepth(p.y + 1);
@@ -1226,7 +1257,9 @@ export class Game extends Phaser.Scene {
     if (!(this.pressing && this.charge > 0) && this.whirlPhase === 'none') {
       const breathe = this.heroPose === 'idle' ? Math.sin(this.time_ * 4) * 0.012 : 0;
       const ps = persp(this.heroY);
-      this.hero.setScale(H_SCALE * ps * (1 - breathe), H_SCALE * ps * (1 + breathe));
+      this.heroSquash = Math.max(0, this.heroSquash - raw * 7);
+      const sq = Math.sin(this.heroSquash * Math.PI) * 0.5 + this.heroSquash * 0.5; // 확 늘어났다가 살짝 넘쳐서 복귀
+      this.hero.setScale(H_SCALE * ps * (1 - breathe + 0.14 * sq), H_SCALE * ps * (1 + breathe - 0.09 * sq));
       this.hero.y = lerp(this.hero.y, this.heroY + 6, 1 - Math.exp(-30 * raw));
       this.hero.setDepth(this.hero.y - 4);
       if (this.heroReturnT > 0) this.heroReturnT -= raw;

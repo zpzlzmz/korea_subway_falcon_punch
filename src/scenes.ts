@@ -3,6 +3,7 @@ import { RES, baseCam } from './res';
 import { W, H, addBg } from './bg';
 import { DISPLAY } from './game';
 import { unlockAudio, sfx } from './sfx';
+import { music } from './music';
 import { RAR, SLOT_NAME, MAX_LV, BOX_COST, items, equipped, isEquipped, openBox, equip, sell, sellPrice, enhance, enhanceCost, enhanceRate, statText, itemName, type Item, type Slot } from './gear';
 import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, xpState, CHARS, buyChar, selectChar, PETS, ownsPet, curPet, petTap, dunLeft, useDun, DUN_PER_DAY, COSTUMES, ownsCostume, wearing, costumeTap, CHARS as CH2, type UpKey } from './meta';
 
@@ -35,9 +36,12 @@ function tabs(scene: Phaser.Scene, cur: string) {
 export class Title extends Phaser.Scene {
   constructor() { super('title'); }
   create() {
+    music.play('menu');
     baseCam(this);
     addBg(this);
     this.add.rectangle(W / 2, H / 2, W, H, 0x101425, 0.55);
+    const snd = this.add.text(40, 40, music.muted ? '🔇' : '🔊', { fontSize: '46px' }).setDepth(50).setInteractive({ useHandCursor: true });
+    snd.on('pointerup', () => { unlockAudio(); snd.setText(music.toggleMute() ? '🔇' : '🔊'); });
     // 포스터 구도: 주인공 크게, 날아가는 승객
     const hero = this.add.image(W / 2 + 40, H - 420, hk('punch')).setScale(0.72);
     this.tweens.add({ targets: hero, y: H - 430, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.inOut' });
@@ -72,6 +76,7 @@ export class Title extends Phaser.Scene {
 export class Result extends Phaser.Scene {
   constructor() { super('result'); }
   create(d: { score: number; reason: 'arrived' | 'squeezed'; station: string; stats: { hits: number; misses: number; maxCombo: number; bestMulti: number }; gold?: number; passed?: number; rec?: { newBest: boolean; rank: number }; mode?: string; rush?: number }) {
+    music.play('menu');
     baseCam(this);
     addBg(this);
     this.add.rectangle(W / 2, H / 2, W, H, 0x0d1020, 0.86);
@@ -91,23 +96,29 @@ export class Result extends Phaser.Scene {
     g.lineStyle(6, 0x1d1a24, 1).strokeRoundedRect(W / 2 - 300, cy, 600, ch, 28);
     this.add.text(W / 2 - 260, cy + 40, '오늘의 출근 점수', { fontFamily: BODY, fontSize: '26px', fontStyle: '900', color: '#6b6f7a' });
     const sc = this.add.text(W / 2 - 262, cy + 74, '0', { fontFamily: DISPLAY, fontSize: '130px', color: '#1d1a24' });
-    this.tweens.addCounter({ from: 0, to: d.score, duration: 1000, ease: 'Cubic.out', onUpdate: (t) => sc.setText(String(Math.round(t.getValue() ?? 0))) });
+    let lastTick = 0;
+    this.tweens.addCounter({ from: 0, to: d.score, duration: 1000, ease: 'Cubic.out', onUpdate: (t) => {
+      sc.setText(Math.round(t.getValue() ?? 0).toLocaleString());
+      // 숫자가 올라가는 동안 틱 소리 + 살짝 튀기
+      const now = this.time.now; if (now - lastTick > 70) { lastTick = now; sfx.bonk(); sc.setScale(1.06); this.tweens.add({ targets: sc, scale: 1, duration: 60 }); }
+    } });
+    sc.setFontSize(d.score >= 1e6 ? '96px' : '130px');
 
     // 등급 도장
     const total = d.stats.hits + d.stats.misses;
     const acc = total ? d.stats.hits / total : 0;
-    const pts = d.score * (win ? 1 : 0.6);
-    const [grade, gcol, title] = pts > 6000 ? ['S', 0xff3b2f, '출근길 지배자'] : pts > 3000 ? ['A', 0xff7a2c, '프로 출근러'] : pts > 1200 ? ['B', 0x2f6fd6, '평범한 직장인'] : ['C', 0x6b6f7a, '오늘은 졌다'];
-    const stamp = this.add.container(W / 2 + 190, cy + 150).setAngle(12);
-    stamp.add(this.add.circle(0, 0, 92).setStrokeStyle(10, gcol));
-    stamp.add(this.add.circle(0, 0, 76).setStrokeStyle(3, gcol));
-    stamp.add(this.add.text(0, -6, grade, { fontFamily: DISPLAY, fontSize: '110px', color: '#' + gcol.toString(16).padStart(6, '0') }).setOrigin(0.5));
+    const pp = d.passed ?? 0;
+    const [grade, gcol, title] = pp >= 15 ? ['S', 0xff3b2f, '출근길 지배자'] : pp >= 10 ? ['A', 0xff7a2c, '프로 출근러'] : pp >= 5 ? ['B', 0x2f6fd6, '평범한 직장인'] : ['C', 0x6b6f7a, '오늘은 졌다'];
+    const stamp = this.add.container(W / 2 + 262, cy + 20).setAngle(12).setDepth(6); // 카드 모서리에 쾅 찍힌 도장
+    stamp.add(this.add.circle(0, 0, 80, 0xfaf7ef).setStrokeStyle(10, gcol));
+    stamp.add(this.add.circle(0, 0, 64).setStrokeStyle(3, gcol));
+    stamp.add(this.add.text(0, -6, grade, { fontFamily: DISPLAY, fontSize: '96px', color: '#' + gcol.toString(16).padStart(6, '0') }).setOrigin(0.5));
     stamp.setScale(3).setAlpha(0);
     this.tweens.add({ targets: stamp, scale: 1, alpha: 1, delay: 1050, duration: 180, ease: 'Quad.in', onComplete: () => { this.cameras.main.shake(140, 0.01); sfx.boom(); } });
     if (d.rec?.newBest) {
       const nb = this.add.text(W / 2 - 30, cy + 30, '신기록!', { fontFamily: DISPLAY, fontSize: '30px', color: '#ffffff', backgroundColor: '#ff3b2f', padding: { x: 12, y: 4 } }).setAngle(-6).setScale(0);
       this.tweens.add({ targets: nb, scale: 1, delay: 1100, duration: 220, ease: 'Back.out' });
-    } else if (d.rec) this.add.text(W / 2 + 92, cy + 40, `내 기록 ${d.rec.rank}위`, { fontFamily: BODY, fontSize: '22px', fontStyle: '900', color: '#6b6f7a' });
+    } else if (d.rec) this.add.text(W / 2 - 30, cy + 40, `내 기록 ${d.rec.rank}위`, { fontFamily: BODY, fontSize: '22px', fontStyle: '900', color: '#6b6f7a' });
     this.add.text(W / 2 - 260, cy + 236, title, { fontFamily: DISPLAY, fontSize: '40px', color: '#' + gcol.toString(16).padStart(6, '0') });
 
     // 스탯 2x2 타일
@@ -122,13 +133,31 @@ export class Result extends Phaser.Scene {
       g.fillStyle(0xece6d6, 1).fillRoundedRect(x, y, 260, 130, 18);
       const lab = this.add.text(x + 22, y + 20, k, { fontFamily: BODY, fontSize: '22px', fontStyle: '700', color: '#6b6f7a' });
       const val = this.add.text(x + 22, y + 52, v, { fontFamily: DISPLAY, fontSize: '56px', color: '#1d1a24' });
-      [lab, val].forEach((t) => { t.setAlpha(0); this.tweens.add({ targets: t, alpha: 1, delay: 300 + i * 120, duration: 200 }); });
+      const num = parseInt(v, 10), suf = v.replace(/^\d+/, '');
+      [lab, val].forEach((t) => { t.setAlpha(0); t.y += 24; this.tweens.add({ targets: t, alpha: 1, y: t.y - 24, delay: 300 + i * 120, duration: 260, ease: 'Back.out' }); });
+      if (num > 0) this.tweens.addCounter({ from: 0, to: num, delay: 300 + i * 120, duration: 600, ease: 'Cubic.out', onUpdate: (t) => val.setText(Math.round(t.getValue() ?? 0) + suf) });
     });
-    const hero = this.add.image(W / 2, H - 250, hk(win ? 'finish' : 'charge')).setScale(0.34);
-    if (!win) hero.setTint(0xffb0b0);
-    this.tweens.add({ targets: hero, y: H - 258, yoyo: true, repeat: -1, duration: 500, ease: 'Sine.inOut' });
+    const hs = Phaser.Math.Clamp((H - 180 - (cy + ch - 60)) / 612, 0.26, 0.5);
+    const hero = this.add.image(W / 2 - 230, H - 180, hk(win ? 'finish' : 'hurt')).setOrigin(0.5, 1).setDepth(5);
+    hero.setScale(0); this.tweens.add({ targets: hero, scale: hs, delay: 500, duration: 300, ease: 'Back.out' });
+    if (win) this.tweens.add({ targets: hero, y: hero.y - 10, yoyo: true, repeat: -1, duration: 420, ease: 'Sine.inOut', delay: 800 });
+    else this.tweens.add({ targets: hero, angle: { from: -3, to: 3 }, yoyo: true, repeat: -1, duration: 90, delay: 800 }); // 억울해서 부들부들
+    // 다음 목표: 최고 기록까지 몇 역 남았는지 → 한 판 더 하게
+    const best = bestPassed();
+    const goal = d.rec?.newBest ? '최고 기록 갱신! 다음엔 더 멀리' : best > pp ? `최고 기록까지 ${best - pp}역 남았다` : '';
+    if (goal && (d.mode ?? 'normal') === 'normal') {
+      const gt = this.add.text(W / 2 - 150, cy + ch - 34, goal, { fontFamily: BODY, fontSize: '22px', fontStyle: '900', color: '#ff5a3c' }).setAlpha(0);
+      this.tweens.add({ targets: gt, alpha: 1, delay: 1300, duration: 250 });
+    }
+    if (d.rec?.newBest) this.time.delayedCall(1150, () => {
+      // 신기록 축하: 색종이
+      for (let k = 0; k < 40; k++) {
+        const c = this.add.rectangle(W / 2 + Phaser.Math.Between(-300, 300), -20, 14, 22, Phaser.Utils.Array.GetRandom([0xff3b2f, 0xffd23a, 0x2fb24a, 0x2f6fd6, 0xff6ad5])).setDepth(20).setAngle(Phaser.Math.Between(0, 360));
+        this.tweens.add({ targets: c, y: H + 40, x: c.x + Phaser.Math.Between(-120, 120), angle: c.angle + Phaser.Math.Between(-540, 540), duration: Phaser.Math.Between(1400, 2600), ease: 'Sine.in', onComplete: () => c.destroy() });
+      }
+    });
     // 골드: 죽어도 남는다
-    const gl = this.add.text(W / 2, cy + ch + 46, `+${d.gold ?? 0} 골드  ·  보유 ${save.gold}`, { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 8 }).setOrigin(0.5).setAlpha(0);
+    const gl = this.add.text(W / 2 + 70, cy + ch + 46, `+${d.gold ?? 0} 골드  ·  보유 ${save.gold}`, { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 8 }).setOrigin(0.5).setAlpha(0);
     this.tweens.add({ targets: gl, alpha: 1, delay: 800, duration: 200 });
     button(this, W / 2 - 175, H - 130, '업그레이드', () => this.scene.start('shop'), 290, 0x2f6fd6, false);
     button(this, W / 2 + 165, H - 130, '다시 출근', () => this.scene.start('game', { mode: 'normal' }), 330);
@@ -139,6 +168,7 @@ export class Result extends Phaser.Scene {
 export class Shop extends Phaser.Scene {
   constructor() { super('shop'); }
   create() {
+    music.play('menu');
     baseCam(this);
     addBg(this);
     tabs(this, 'shop');
@@ -211,6 +241,7 @@ export class Shop extends Phaser.Scene {
 export class Chars extends Phaser.Scene {
   constructor() { super('chars'); }
   create() {
+    music.play('menu');
     baseCam(this);
     addBg(this);
     tabs(this, 'chars');
@@ -263,6 +294,7 @@ export class Gear extends Phaser.Scene {
   dyn!: Phaser.GameObjects.Container;
   constructor() { super('gear'); }
   create() {
+    music.play('menu');
     baseCam(this);
     addBg(this);
     tabs(this, 'gear');
@@ -372,6 +404,7 @@ export class Gear extends Phaser.Scene {
 export class Pets extends Phaser.Scene {
   constructor() { super('pets'); }
   create() {
+    music.play('menu');
     baseCam(this);
     addBg(this);
     tabs(this, 'pets');
@@ -418,6 +451,7 @@ export class Pets extends Phaser.Scene {
 export class Cos extends Phaser.Scene {
   constructor() { super('cos'); }
   create() {
+    music.play('menu');
     baseCam(this);
     addBg(this);
     tabs(this, 'cos');
@@ -464,6 +498,7 @@ export class Cos extends Phaser.Scene {
 export class Dungeon extends Phaser.Scene {
   constructor() { super('dungeon'); }
   create() {
+    music.play('menu');
     baseCam(this);
     addBg(this);
     this.add.rectangle(W / 2, H / 2, W, H, 0x0d1020, 0.88);

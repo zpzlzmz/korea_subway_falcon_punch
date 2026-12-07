@@ -120,3 +120,4 @@ export const sfx = {
 export function vibrate(p: number | number[]) {
   try { (navigator as any).vibrate?.(p); } catch {}
 }
+export const audio = () => (ctx ? { ctx, master } : null);
