@@ -125,20 +125,20 @@ export class Title extends Phaser.Scene {
     const close = () => objs.forEach((o) => o.destroy());
     const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.7).setDepth(100).setInteractive();
     dim.on('pointerup', close); objs.push(dim);
-    const ch = 150, gap = 16, total = LINES.length * (ch + gap) + 110, top = H / 2 - total / 2;
-    objs.push(this.add.text(W / 2, top + 30, '노선 선택', { fontFamily: DISPLAY, fontSize: '54px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 9 }).setOrigin(0.5).setDepth(101));
+    const ch = 100, gap = 8, total = LINES.length * (ch + gap) + 90, top = Math.max(10, H / 2 - total / 2);
+    objs.push(this.add.text(W / 2, top + 34, '노선 선택', { fontFamily: DISPLAY, fontSize: '48px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 9 }).setOrigin(0.5).setDepth(101));
     LINES.forEach((l, i) => {
-      const y = top + 110 + i * (ch + gap) + ch / 2, open = bestPassed() >= l.unlock, on = l.id === LINE.id;
+      const y = top + 84 + i * (ch + gap) + ch / 2, open = bestPassed() >= l.unlock, on = l.id === LINE.id;
       const g = this.add.graphics().setDepth(101);
-      g.fillStyle(on ? 0x262b3e : 0x1c2030, 1).fillRoundedRect(40, y - ch / 2, W - 80, ch, 20);
-      g.lineStyle(on ? 6 : 3, open ? l.color : 0x3a3f50, 1).strokeRoundedRect(40, y - ch / 2, W - 80, ch, 20);
-      g.fillStyle(open ? l.color : 0x3a3f50, 1).fillCircle(110, y, 40);
+      g.fillStyle(on ? 0x262b3e : 0x1c2030, 1).fillRoundedRect(30, y - ch / 2, W - 60, ch, 16);
+      g.lineStyle(on ? 5 : 3, open ? l.color : 0x3a3f50, 1).strokeRoundedRect(30, y - ch / 2, W - 60, ch, 16);
+      g.fillStyle(open ? l.color : 0x3a3f50, 1).fillCircle(84, y, 32);
       objs.push(g);
-      objs.push(this.add.text(110, y, l.short, { fontFamily: DISPLAY, fontSize: '40px', color: '#ffffff' }).setOrigin(0.5).setDepth(102));
-      objs.push(this.add.text(172, y - 44, l.name + (on ? '  (선택됨)' : ''), { fontFamily: DISPLAY, fontSize: '34px', color: open ? '#ffffff' : '#7d8596' }).setDepth(102));
-      objs.push(this.add.text(172, y + 2, open ? l.rule : `최고 기록 ${l.unlock}역을 넘기면 열립니다`, { fontFamily: BODY, fontSize: '21px', fontStyle: '700', color: '#cfd5df', wordWrap: { width: W - 260, useAdvancedWrap: true } }).setDepth(102));
-      objs.push(this.add.text(172, y + 34, `${l.stops[0][0]} → ${l.stops[l.stops.length - 1][0]} · ${l.stops.length}개 역 · 보스 ${l.stops.filter((x) => x[1] === 'b').length}`, { fontFamily: BODY, fontSize: '18px', fontStyle: '700', color: '#8a93a3' }).setDepth(102));
-      const z = this.add.zone(W / 2, y, W - 80, ch).setDepth(103).setInteractive({ useHandCursor: true });
+      objs.push(this.add.text(84, y, l.short, { fontFamily: DISPLAY, fontSize: '32px', color: '#ffffff' }).setOrigin(0.5).setDepth(102));
+      objs.push(this.add.text(134, y - 42, l.name + (on ? '  (선택됨)' : ''), { fontFamily: DISPLAY, fontSize: '27px', color: open ? '#ffffff' : '#7d8596' }).setDepth(102));
+      objs.push(this.add.text(134, y - 6, open ? l.rule : `최고 기록 ${l.unlock}역을 넘기면 열립니다`, { fontFamily: BODY, fontSize: '18px', fontStyle: '700', color: '#cfd5df' }).setDepth(102));
+      objs.push(this.add.text(134, y + 22, `${l.stops[0][0]} → ${l.stops[l.stops.length - 1][0]} · ${l.stops.length}개 역 · 보스 ${l.stops.filter((x) => x[1] === 'b').length}`, { fontFamily: BODY, fontSize: '15px', fontStyle: '700', color: '#8a93a3' }).setDepth(102));
+      const z = this.add.zone(W / 2, y, W - 60, ch).setDepth(103).setInteractive({ useHandCursor: true });
       z.on('pointerup', () => {
         if (!open) { sfx.error(); return; }
         s.line = l.id; persist(); sfx.select();

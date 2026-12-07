@@ -19,14 +19,44 @@ const SB: Stop[] = [
   ['광교'], ['광교중앙'], ['수지구청', 'k'], ['동천'], ['미금'], ['정자', 'b'], ['판교'], ['청계산입구', 'k'],
   ['양재시민의숲'], ['양재', 'b'], ['강남'], ['신논현', 'k'], ['논현'], ['신사', 'b'],
 ];
+const L3: Stop[] = [
+  ['대화'], ['주엽'], ['백석', 'k'], ['삼송'], ['구파발'], ['불광', 'b'], ['녹번'], ['홍제', 'k'], ['독립문'], ['경복궁'], ['안국', 'b'],
+  ['종로3가'], ['충무로', 'k'], ['약수'], ['옥수'], ['압구정', 'b'], ['신사'], ['고속터미널', 'k'], ['교대'], ['양재', 'b'], ['수서'], ['오금', 'b'],
+];
+const L4: Stop[] = [
+  ['당고개'], ['노원', 'k'], ['창동'], ['수유', 'b'], ['미아사거리'], ['성신여대입구', 'k'], ['혜화'], ['동대문역사문화공원', 'b'], ['명동'],
+  ['서울역', 'k'], ['숙대입구'], ['삼각지', 'b'], ['이촌'], ['동작', 'k'], ['사당', 'b'], ['과천'], ['인덕원', 'k'], ['금정', 'b'], ['오이도'],
+];
+const L5: Stop[] = [
+  ['방화'], ['김포공항', 'k'], ['화곡'], ['까치산', 'b'], ['목동'], ['영등포구청', 'k'], ['여의도', 'b'], ['마포'], ['공덕', 'k'], ['광화문', 'b'],
+  ['종로3가'], ['동대문역사문화공원', 'k'], ['왕십리', 'b'], ['군자'], ['천호', 'k'], ['강동', 'b'], ['올림픽공원'], ['마천', 'b'],
+];
+const L7: Stop[] = [
+  ['장암'], ['도봉산', 'b'], ['노원', 'k'], ['태릉입구', 'b'], ['상봉'], ['군자', 'b'], ['건대입구', 'k'], ['뚝섬유원지'], ['청담', 'b'],
+  ['강남구청', 'k'], ['논현', 'b'], ['고속터미널'], ['이수', 'b'], ['대림', 'k'], ['가산디지털단지', 'b'], ['광명사거리'], ['온수', 'b'], ['부평구청'],
+];
+const GJ: Stop[] = [
+  ['문산'], ['금촌', 'k'], ['일산', 'b'], ['대곡'], ['수색', 'k'], ['디지털미디어시티', 'b'], ['홍대입구'], ['공덕', 'k'], ['용산', 'b'],
+  ['옥수'], ['왕십리', 'k'], ['청량리', 'b'], ['회기'], ['구리', 'k'], ['도농'], ['덕소', 'b'], ['양평'], ['용문', 'b'],
+];
+const AR: Stop[] = [
+  ['서울역'], ['공덕', 'k'], ['홍대입구', 'b'], ['디지털미디어시티'], ['마곡나루', 'k'], ['김포공항', 'b'], ['계양'], ['검암', 'k'],
+  ['청라국제도시', 'b'], ['영종'], ['운서', 'k'], ['공항화물청사'], ['인천공항1터미널', 'b'], ['인천공항2터미널', 'b'],
+];
 // 노선: 2호선을 많이 갈수록 다른 노선이 열린다. 노선마다 규칙과 보상이 다르다
-export type LineId = 'l2' | 'l9' | 'l1' | 'sb';
-export type Line = { id: LineId; name: string; short: string; color: number; css: string; rule: string; unlock: number; stops: Stop[]; gold: number; hp: number; ride: number; spawn: number; event: number; bossHp: number; speed: number };
+export type LineId = 'l2' | 'l9' | 'l1' | 'sb' | 'l3' | 'l4' | 'l5' | 'l7' | 'gj' | 'ar';
+export type Line = { id: LineId; name: string; short: string; color: number; css: string; rule: string; unlock: number; stops: Stop[]; feature?: number[]; gold: number; hp: number; ride: number; spawn: number; event: number; bossHp: number; speed: number };
 export const LINES: Line[] = [
   { id: 'l2', name: '2호선', short: '2', color: 0x2fb24a, css: '#2fb24a', rule: '끝없는 순환 · 기본 노선', unlock: 0, stops: L2, gold: 1, hp: 1, ride: 1, spawn: 1, event: 0, bossHp: 1, speed: 1 },
   { id: 'l9', name: '9호선 급행', short: '9', color: 0xbda55d, css: '#bda55d', rule: '역 간격이 짧고 사람이 몰린다 · 골드 1.4배', unlock: 8, stops: L9, gold: 1.4, hp: 1, ride: 0.7, spawn: 1.3, event: 0, bossHp: 1, speed: 1.05 },
   { id: 'l1', name: '1호선', short: '1', color: 0x2a5caa, css: '#4a7ccf', rule: '돌발 상황이 잦고 보스가 단단하다 · 골드 1.5배', unlock: 12, stops: L1, gold: 1.5, hp: 1.1, ride: 1, spawn: 1, event: 0.3, bossHp: 1.4, speed: 1 },
   { id: 'sb', name: '신분당선', short: 'S', color: 0xd4003b, css: '#e0335f', rule: '비싼 요금만큼 승객도 독하다 · 골드 2배', unlock: 16, stops: SB, gold: 2, hp: 1.6, ride: 1, spawn: 1, event: 0.1, bossHp: 1.3, speed: 1.12 },
+  { id: 'l3', name: '3호선', short: '3', color: 0xef7c1c, css: '#ef7c1c', rule: '승객 발이 빠르다 · 골드 2.4배', unlock: 20, stops: L3, gold: 2.4, hp: 1.7, ride: 1, spawn: 1.1, event: 0.1, bossHp: 1.4, speed: 1.2 },
+  { id: 'l4', name: '4호선', short: '4', color: 0x00a5de, css: '#00a5de', rule: '지옥철: 사람이 1.5배로 몰린다 · 골드 2.8배', unlock: 24, stops: L4, gold: 2.8, hp: 1.8, ride: 1, spawn: 1.5, event: 0.1, bossHp: 1.4, speed: 1.1 },
+  { id: 'l5', name: '5호선', short: '5', color: 0x996cac, css: '#b48ac6', rule: '역 간격이 길어 오래 버텨야 한다 · 골드 3.2배', unlock: 28, stops: L5, gold: 3.2, hp: 2, ride: 1.35, spawn: 1.1, event: 0.15, bossHp: 1.5, speed: 1.1 },
+  { id: 'l7', name: '7호선', short: '7', color: 0x747f00, css: '#9aa61a', rule: '보스가 거의 매 역 나온다 · 골드 3.6배', unlock: 32, stops: L7, gold: 3.6, hp: 2, ride: 1, spawn: 1.1, event: 0.1, bossHp: 1.7, speed: 1.1 },
+  { id: 'gj', name: '경의중앙선', short: '경', color: 0x77c4a3, css: '#77c4a3', rule: '배차가 길다: 한 번에 우르르, 돌발 상황 잦음 · 골드 4.2배', unlock: 36, stops: GJ, gold: 4.2, hp: 2.2, ride: 1.4, spawn: 1.6, event: 0.3, bossHp: 1.7, speed: 1.15 },
+  { id: 'ar', name: '공항철도', short: '공', color: 0x0090d2, css: '#33aee6', rule: '캐리어 여행객 천지 · 골드 5배', unlock: 40, stops: AR, feature: [9, 9, 10], gold: 5, hp: 2.5, ride: 1.1, spawn: 1.3, event: 0.15, bossHp: 2, speed: 1.15 },
 ];
 let LOOP: Stop[] = L2;
 export let LINE: Line = LINES[0];
@@ -50,6 +80,7 @@ export const MOBS: { hp: number; sp: number }[] = [
 ];
 export function mobPool(n: number): { pool: number[]; featured: number[] } {
   const i = n % LOOP.length, lap = Math.floor(n / LOOP.length);
+  if (LINE.feature) return { pool: MOBS.map((_, k) => k), featured: LINE.feature };
   if (lap >= 1) return { pool: MOBS.map((_, k) => k), featured: [] };
   const zones: [number, number[]][] = [[15, [9, 10]], [9, [7, 8]], [4, [5, 6]], [0, []]];
   const pool = [0, 1, 2, 3, 4];
