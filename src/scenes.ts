@@ -4,7 +4,7 @@ import { W, H, addBg } from './bg';
 import { DISPLAY } from './game';
 import { unlockAudio, sfx, calm, toggleCalm } from './sfx';
 import { music } from './music';
-import { RAR, SLOT_NAME, MAX_LV, BOX_COST, items, equipped, isEquipped, openBox, equip, sell, sellPrice, enhance, enhanceCost, enhanceRate, statText, itemName, type Item, type Slot } from './gear';
+import { RAR, SLOT_NAME, MAX_LV, BOX_COST, items, equipped, isEquipped, openBox, openBoxes, equip, sell, sellPrice, enhance, enhanceCost, enhanceRate, statText, itemName, rarName, rarColor, tier, mates, merge, mergeAll, type Item, type Slot } from './gear';
 import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, xpState, CHARS, buyChar, selectChar, PETS, ownsPet, curPet, petTap, dunLeft, useDun, DUN_PER_DAY, COSTUMES, ownsCostume, wearing, costumeTap, CHARS as CH2, type UpKey } from './meta';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
@@ -341,7 +341,7 @@ export class Gear extends Phaser.Scene {
 
   tile(x: number, y: number, size: number, it: Item | undefined, label: string, onTap: () => void) {
     const c = this.add.container(x, y);
-    const col = it ? RAR[it.rar].color : 0x3a3f50;
+    const col = it ? rarColor(it) : 0x3a3f50;
     const sel = it && this.sel?.id === it.id;
     const g = this.add.graphics();
     g.fillStyle(0x161a26, 1).fillRoundedRect(-size / 2, -size / 2, size, size, 16);
@@ -353,6 +353,9 @@ export class Gear extends Phaser.Scene {
       img.setScale((size * 0.72) / Math.max(img.width, img.height));
       c.add(img);
       if (it.lv) c.add(this.add.text(size / 2 - 8, -size / 2 + 6, `+${it.lv}`, { fontFamily: DISPLAY, fontSize: `${Math.round(size * 0.2)}px`, color: '#ffffff', stroke: '#1d1a24', strokeThickness: 5 }).setOrigin(1, 0));
+      // 직급 띠 (아래)
+      c.add(this.add.text(0, size / 2 - 4, rarName(it), { fontFamily: DISPLAY, fontSize: `${Math.round(size * 0.17)}px`, color: '#' + col.toString(16).padStart(6, '0'), stroke: '#1d1a24', strokeThickness: 5 }).setOrigin(0.5, 1));
+      if (it.rar >= 5) { const sh = this.add.image(-size / 2 + 14, size / 2 - 14, 'fx_star_06').setTint(col).setBlendMode(Phaser.BlendModes.ADD).setScale(size / 900); c.add(sh); this.tweens.add({ targets: sh, angle: 360, duration: 3000, repeat: -1 }); }
       if (isEquipped(it) && size < 150) c.add(this.add.text(-size / 2 + 8, -size / 2 + 6, 'E', { fontFamily: DISPLAY, fontSize: `${Math.round(size * 0.2)}px`, color: '#ffd23a', stroke: '#1d1a24', strokeThickness: 5 }));
     } else c.add(this.add.text(0, 0, '비어 있음', { fontFamily: BODY, fontSize: '22px', fontStyle: '700', color: '#6b7183' }).setOrigin(0.5));
     if (label) c.add(this.add.text(0, size / 2 + 6, label, { fontFamily: DISPLAY, fontSize: '24px', color: '#cfd5df' }).setOrigin(0.5, 0));
@@ -378,8 +381,8 @@ export class Gear extends Phaser.Scene {
     d.add(g);
     const it = this.sel && items().find((x) => x.id === this.sel!.id);
     if (it) {
-      g.lineStyle(4, RAR[it.rar].color, 1).strokeRoundedRect(W / 2 - 320, py - 70, 640, 140, 20);
-      d.add(this.add.text(W / 2 - 296, py - 54, `${RAR[it.rar].name} · ${itemName(it)}`, { fontFamily: DISPLAY, fontSize: '30px', color: '#' + RAR[it.rar].color.toString(16).padStart(6, '0') }));
+      g.lineStyle(4, rarColor(it), 1).strokeRoundedRect(W / 2 - 320, py - 70, 640, 140, 20);
+      d.add(this.add.text(W / 2 - 296, py - 54, `${rarName(it)}급 · ${itemName(it)}`, { fontFamily: DISPLAY, fontSize: '30px', color: '#' + rarColor(it).toString(16).padStart(6, '0') }));
       d.add(this.add.text(W / 2 - 296, py - 12, statText(it), { fontFamily: BODY, fontSize: '22px', fontStyle: '700', color: '#dfe3ea' }));
       const max = it.lv >= MAX_LV;
       d.add(this.add.text(W / 2 - 296, py + 22, max ? '최대 강화' : `강화 성공 ${Math.round(enhanceRate(it.lv) * 100)}% · 실패해도 단계 유지`, { fontFamily: BODY, fontSize: '19px', fontStyle: '700', color: '#9aa3b2' }));
@@ -402,27 +405,63 @@ export class Gear extends Phaser.Scene {
       d.add(xb);
       d.add(this.add.text(W / 2 + 260, py + 4, eq ? '판매\n불가' : `판매\nG ${sellPrice(it)}`, { fontFamily: DISPLAY, fontSize: '20px', color: eq ? '#aab2bf' : '#ffffff', align: 'center' }).setOrigin(0.5));
       xb.on('pointerup', () => { if (sell(it)) { sfx.punch(0.6); this.sel = equipped(it.slot); this.draw(); } });
+      // 합성 (같은 부위·같은 직급 3개)
+      const n = mates(it).length, ok = n >= 3;
+      const mb = this.add.rectangle(W / 2 - 110, py + 108, 420, 56, ok ? 0xb86bff : 0x3a3f50).setStrokeStyle(3, 0x1d1a24).setInteractive({ useHandCursor: true });
+      d.add(mb);
+      const nextName = it.rar < RAR.length - 1 ? RAR[it.rar + 1].name : `회장★${(it.star ?? 0) + 1}`;
+      d.add(this.add.text(W / 2 - 110, py + 108, `합성 → ${nextName}  (${Math.min(n, 3)}/3)`, { fontFamily: DISPLAY, fontSize: '24px', color: ok ? '#ffffff' : '#8a93a3' }).setOrigin(0.5));
+      mb.on('pointerup', () => { const o = merge(it); if (!o) { sfx.bonk(); return; } this.sel = o; this.mergeFx(o); this.draw(); });
+      const ab = this.add.rectangle(W / 2 + 210, py + 108, 200, 56, 0x6b4fd6).setStrokeStyle(3, 0x1d1a24).setInteractive({ useHandCursor: true });
+      d.add(ab);
+      d.add(this.add.text(W / 2 + 210, py + 108, '모두 합성', { fontFamily: DISPLAY, fontSize: '24px', color: '#ffffff' }).setOrigin(0.5));
+      ab.on('pointerup', () => { const made = mergeAll(); if (!made.length) { sfx.bonk(); return; } const best = made.sort((a, b) => tier(b) - tier(a))[0]; this.sel = best; this.mergeFx(best, made.length); this.draw(); });
     } else d.add(this.add.text(W / 2, py, '장비 상자를 열어 장비를 얻으세요', { fontFamily: BODY, fontSize: '24px', fontStyle: '700', color: '#9aa3b2' }).setOrigin(0.5));
     // 상자
-    const bx = this.add.rectangle(W / 2, top + 560, 420, 86, save.gold >= BOX_COST ? 0xff6b2c : 0x5a5f6e).setStrokeStyle(5, 0x1d1a24).setInteractive({ useHandCursor: true });
+    const by = top + 610;
+    const bx = this.add.rectangle(W / 2 - 150, by, 290, 80, save.gold >= BOX_COST ? 0xff6b2c : 0x5a5f6e).setStrokeStyle(5, 0x1d1a24).setInteractive({ useHandCursor: true });
     d.add(bx);
-    d.add(this.add.text(W / 2, top + 560, `장비 상자 열기  G ${BOX_COST}`, { fontFamily: DISPLAY, fontSize: '34px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 6 }).setOrigin(0.5));
-    d.add(this.add.text(W / 2, top + 614, '일반 60% · 고급 27% · 희귀 9% · 영웅 3.5% · 전설 0.5%', { fontFamily: BODY, fontSize: '18px', fontStyle: '700', color: '#8a93a3' }).setOrigin(0.5));
+    d.add(this.add.text(W / 2 - 150, by, `상자 1개\nG ${BOX_COST}`, { fontFamily: DISPLAY, fontSize: '26px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 5, align: 'center' }).setOrigin(0.5));
+    const b10 = this.add.rectangle(W / 2 + 150, by, 290, 80, save.gold >= BOX_COST * 10 ? 0xe0442a : 0x5a5f6e).setStrokeStyle(5, 0x1d1a24).setInteractive({ useHandCursor: true });
+    d.add(b10);
+    d.add(this.add.text(W / 2 + 150, by, `상자 10개\nG ${BOX_COST * 10}`, { fontFamily: DISPLAY, fontSize: '26px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 5, align: 'center' }).setOrigin(0.5));
+    b10.on('pointerup', () => {
+      const got = openBoxes(10);
+      if (!got.length) { sfx.bonk(); return; }
+      this.sel = got[0]; sfx.boom();
+      const col = rarColor(got[0]);
+      this.cameras.main.flash(200, (col >> 16) & 255, (col >> 8) & 255, col & 255);
+      this.toast(`최고: ${rarName(got[0])}급!`, '#' + col.toString(16).padStart(6, '0'));
+      this.draw();
+    });
+    d.add(this.add.text(W / 2, by + 56, '사원 60% · 대리 27% · 과장 9% · 차장 3.5% · 부장 0.5%\n임원부터는 같은 직급 3개 합성으로만', { fontFamily: BODY, fontSize: '18px', fontStyle: '700', color: '#8a93a3', align: 'center' }).setOrigin(0.5, 0));
     bx.on('pointerup', () => {
       const got = openBox();
       if (!got) { sfx.bonk(); return; }
       this.sel = got;
       sfx.boom();
-      const col = RAR[got.rar].color;
+      const col = rarColor(got);
       this.cameras.main.flash(got.rar >= 3 ? 300 : 120, (col >> 16) & 255, (col >> 8) & 255, col & 255);
-      this.toast(`${RAR[got.rar].name}! ${itemName(got)}`, '#' + col.toString(16).padStart(6, '0'));
+      this.toast(`${rarName(got)}급! ${itemName(got)}`, '#' + col.toString(16).padStart(6, '0'));
       this.draw();
     });
     // 가방
-    const list = [...items()].sort((a, b) => b.rar - a.rar || b.lv - a.lv).slice(0, 18);
-    list.forEach((x, i) => {
-      d.add(this.tile(W / 2 - 275 + (i % 6) * 110, top + 710 + Math.floor(i / 6) * 112, 100, x, '', () => { this.sel = x; this.draw(); }));
+    const list = [...items()].sort((a, b) => tier(b) - tier(a) || b.lv - a.lv);
+    const rowsFit = Math.max(1, Math.floor((H - 190 - (top + 752)) / 112));
+    list.slice(0, rowsFit * 6).forEach((x, i) => {
+      d.add(this.tile(W / 2 - 275 + (i % 6) * 110, top + 782 + Math.floor(i / 6) * 112, 100, x, '', () => { this.sel = x; this.draw(); }));
     });
+    if (list.length > rowsFit * 6) d.add(this.add.text(W / 2, top + 782 + rowsFit * 112 - 50, `외 ${list.length - rowsFit * 6}개 · 모두 합성으로 정리하세요`, { fontFamily: BODY, fontSize: '18px', fontStyle: '700', color: '#8a93a3' }).setOrigin(0.5));
+  }
+
+  mergeFx(o: Item, n = 1) {
+    const col = rarColor(o);
+    sfx.boom(); this.time.delayedCall(120, () => sfx.boom());
+    this.cameras.main.flash(260, (col >> 16) & 255, (col >> 8) & 255, col & 255);
+    this.cameras.main.shake(200, 0.012);
+    const ring = this.add.image(W / 2, H / 2 - 40, 'fx_circle_05').setTint(col).setBlendMode(Phaser.BlendModes.ADD).setScale(0.2).setDepth(49);
+    this.tweens.add({ targets: ring, scale: 5, alpha: 0, duration: 600, onComplete: () => ring.destroy() });
+    this.toast(n > 1 ? `${n}번 합성! 최고 ${rarName(o)}급` : `승진! ${rarName(o)}급`, '#' + col.toString(16).padStart(6, '0'));
   }
 
   toast(text: string, color: string) {

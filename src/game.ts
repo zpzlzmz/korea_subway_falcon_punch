@@ -3,7 +3,7 @@ import { RES, baseCam } from './res';
 import { C, stationAt, bossIndex, diffAt, LOOP_LEN } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
 import { FAMS, emptyLevels, type Fam, type Levels } from './augment';
-import { gearAtk, gearArmor, gearCrit, gearGold, openBox, RAR, itemName } from './gear';
+import { gearAtk, gearArmor, gearCrit, gearGold, openBox, rarName, rarColor, itemName } from './gear';
 import { lvl, save, persist, STAT, addRecord, hk, curChar, addXp, lvAtk, lvGold, xpState, xpNeed, curPet, curCostume, bestPassed, type Mode } from './meta';
 import { sfx, unlockAudio, vibrate, calm } from './sfx';
 import { music } from './music';
@@ -939,7 +939,7 @@ export class Game extends Phaser.Scene {
     if (this.mode === 'boss') {
       this.rushKills++;
       const it = openBox(true);
-      if (it) this.time.delayedCall(900, () => this.game.events.emit('bigtext', '장비 상자!', `${RAR[it.rar].name} ${itemName(it)}`, '#' + RAR[it.rar].color.toString(16).padStart(6, '0')));
+      if (it) this.time.delayedCall(900, () => this.game.events.emit('bigtext', '장비 상자!', `${rarName(it)}급 ${itemName(it)}`, '#' + rarColor(it).toString(16).padStart(6, '0')));
     }
   }
 
