@@ -38,14 +38,12 @@ export class UI extends Phaser.Scene {
   // 가진 증강: HUD 아래 작은 칩 (아이콘 + 레벨 칸)
   drawAugs(lv: Levels) {
     this.augRow.removeAll(true);
-    let x = W - 24;
-    (Object.keys(FAMS) as Fam[]).filter((f) => lv[f] > 0).reverse().forEach((f) => {
+    (Object.keys(FAMS) as Fam[]).filter((f) => lv[f] > 0).reverse().forEach((f, i) => {
       const F = FAMS[f], evo = lv[f] >= 3;
-      const cx = x - 34, cy = 284;
+      const cx = W - 58 - (i % 6) * 74, cy = 284 + Math.floor(i / 6) * 92;
       this.augRow.add(this.add.circle(cx, cy, 30, 0x101425, 0.9).setStrokeStyle(evo ? 5 : 3, evo ? 0xffd23a : F.color));
       this.augRow.add(this.add.image(cx, cy, 'fx_' + F.icon).setTint(F.color).setBlendMode(Phaser.BlendModes.ADD).setScale(0.26));
       for (let k = 0; k < 3; k++) this.augRow.add(this.add.rectangle(cx - 18 + k * 18, cy + 40, 14, 7, k < lv[f] ? (evo ? 0xffd23a : F.color) : 0x3a3f50).setStrokeStyle(1, 0x0b0d1a));
-      x -= 78;
     });
   }
 
@@ -104,6 +102,13 @@ export class UI extends Phaser.Scene {
     on('hud', this.onHud);
     on('station', this.onStation);
     on('bigtext', this.bigText);
+    const EV: Record<string, [string, string]> = { brake: ['급정거', '#ff7a2c'], blackout: ['정전 · 골드 1.5배', '#9fb4ff'], rush: ['출근 러시 · 골드 2배', '#ff5a4a'], fever: ['럭키 칸 · 골드·필살 2배', '#ffd23a'], heat: ['냉방 고장 · 공격 +25%', '#ff7a5a'] };
+    const badge = this.add.text(W / 2, 352, '', { fontFamily: DISPLAY, fontSize: '28px', color: '#ffffff', backgroundColor: '#161922', padding: { x: 16, y: 8 } }).setOrigin(0.5).setVisible(false);
+    on('event', (e: string) => {
+      const d = EV[e];
+      badge.setVisible(!!d && e !== 'brake');
+      if (d) { badge.setText('돌발 · ' + d[0]).setColor(d[1]); this.tweens.add({ targets: badge, scale: { from: 1.4, to: 1 }, duration: 260, ease: 'Back.out' }); }
+    });
     on('aug', this.drawAugs);
     on('modeinfo', (t: string) => { this.modeOn = true; this.lapT.setText(t); });
     // 레벨 + 경험치 바 (골드 옆)

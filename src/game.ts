@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { RES, baseCam } from './res';
 import { C, stationAt, bossIndex, diffAt, LOOP_LEN, MOBS, mobPool, BOSS_ROT } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
-import { FAMS, emptyLevels, type Fam, type Levels } from './augment';
+import { FAMS, INSTS, isInst, emptyLevels, type Card, type Levels } from './augment';
 import { gearAtk, gearArmor, gearCrit, gearGold, openBox, rarName, rarColor, itemName } from './gear';
 import { lvl, save, persist, STAT, addRecord, hk, curChar, addXp, lvAtk, lvGold, xpState, xpNeed, curPet, curCostume, bestPassed, type Mode, kfmt, track, touchSeen } from './meta';
 import { sfx, unlockAudio, vibrate, calm } from './sfx';
@@ -54,14 +54,15 @@ export class Game extends Phaser.Scene {
   get chargeSpeed() { return this.lv.wave >= 2 ? 1.5 : 1; }
   // 회오리 피해: 공격력 10배 (초진화 단계에 따라 더 세짐)
   get whirlDmg() { return this.atk * [10, 12, 14, 18][this.lv.whirl]; }
-  get specialMul() { return [1, 1.5, 2, 2][this.lv.whirl] * (1 + (curChar().perk.special ?? 0) + (curCostume()?.special ?? 0)); }
+  get specialMul() { return this.evSpecial * [1, 1.5, 2, 2][this.lv.whirl] * (1 + (curChar().perk.special ?? 0) + (curCostume()?.special ?? 0)); }
   get whirlSecs() { return C.whirlSeconds + [0, 0, 0.6, 1.2][this.lv.whirl]; }
   get squeezeMul() { return [1, 0.75, 0.6, 0.55][this.lv.guard] * STAT.grit(lvl('grit')) * gearArmor(); }
   // 이번 판 골드 (끝나면 저장)
   gold = 0;
   goldF = 0;
   // 숫자 전투: 공격력은 업그레이드·캐릭터(·장비)로 오르고, 적 체력은 역마다 복리로 불어난다 → 벽
-  get atk() { return 10 * STAT.powerDmg(lvl('power')) * gearAtk() * lvAtk() * this.comboMul; }
+  get atk() { return 10 * STAT.powerDmg(lvl('power')) * gearAtk() * lvAtk() * this.comboMul * this.runAtk * [1, 1.15, 1.3, 1.3][this.lv.rage] * (this.lv.rage >= 3 && this.squeeze >= 50 ? 2 : 1) * this.evAtk; }
+  runAtk = 1; shields = 0; evAtk = 1; evGold = 1; evSpecial = 1; evSqueeze = 1; evSpawn = 1; event = ''; dark: Phaser.GameObjects.RenderTexture | null = null; darkLight: Phaser.GameObjects.Image | null = null; tint: Phaser.GameObjects.Rectangle | null = null;
   // 콤보 보너스: 콤보 1당 +2%, 50콤보에서 최대 +100%
   get comboMul() { return 1 + Math.min(1, this.combo * 0.02); }
   mobHp() { return 35 * Math.pow(1.2, this.station) * (this.mode === 'gold' ? 0.5 : 1); }
@@ -80,7 +81,7 @@ export class Game extends Phaser.Scene {
     }
     this.game.events.emit('xp', xpState().lv, xpState().xp / xpNeed(xpState().lv));
   }
-  addGold(n: number) { this.goldF += n * STAT.greed(lvl('greed')) * gearGold() * lvGold() * (1 + (curCostume()?.gold ?? 0)); const w = Math.floor(this.goldF); this.goldF -= w; this.gold += w; }
+  addGold(n: number) { this.goldF += n * [1, 1.3, 1.7, 1.7][this.lv.gold] * this.evGold * STAT.greed(lvl('greed')) * gearGold() * lvGold() * (1 + (curCostume()?.gold ?? 0)); const w = Math.floor(this.goldF); this.goldF -= w; this.gold += w; }
   get recoverMul() { return this.lv.guard >= 2 ? 1.5 : 1; }
   keys?: Record<string, Phaser.Input.Keyboard.Key>;
   // 시간
@@ -377,7 +378,7 @@ export class Game extends Phaser.Scene {
 
   impact(p: Pax, dir: number, power: number, sound = true) {
     if (p.chief < 0 && this.whirlPhase === 'none') this.special = Math.min(100, this.special + C.specialPerHit * this.specialMul);
-    if (p.chief < 0) { this.addGold(this.killGold()); this.gainXp(1 + this.station * 0.2); track('kills'); }
+    if (p.chief < 0) { const jack = this.lv.gold >= 3 && Math.random() < 0.1; this.addGold(this.killGold() * (jack ? 10 : 1)); if (jack) { this.fx('star_06', p.x, p.y - 160 * p.base, { tint: 0xffd23a, from: 0.3, to: 1.4, dur: 420 }); sfx.coin(); } this.gainXp(1 + this.station * 0.2); track('kills'); }
     // 맞는 순간: 하얗게 번쩍 + 찌그러짐 → 히트스톱 동안 유지 → 날아감
     p.state = 'hit'; p.pressing = false; p.t = 0;
     p.img.setTexture(`${p.tk}_hit`).setTintFill(0xffffff);
@@ -453,7 +454,7 @@ export class Game extends Phaser.Scene {
     this.heroSquash = 1;
     this.setHero(this.punchAlt ? 'punch2' : 'punch', 0.14);
     this.heroLunge = 26;
-    const crit = Math.random() < STAT.crit(lvl('crit')) + (curChar().perk.crit ?? 0) + gearCrit();
+    const crit = Math.random() < STAT.crit(lvl('crit')) + (curChar().perk.crit ?? 0) + gearCrit() + [0, 0.1, 0.2, 0.2][this.lv.crit];
     const g = this.award(1, crit ? 2 : 1);
     const big = crit && Math.random() < STAT.bigCrit(lvl('bigCrit'));
     const dmg = this.atk * (crit ? STAT.critDmg(lvl('critDmg')) * (big ? 3 : 1) : 1) * rand(0.9, 1.1);
@@ -462,6 +463,7 @@ export class Game extends Phaser.Scene {
     if (this.lv.fist) this.chainPunch(p, dir);
     if (lvl('splash')) this.splash(p, dir);
     if (crit) this.critFx(p, dir, big);
+    if (crit && this.lv.crit >= 3) for (const q of this.pax) if (q !== p && q.state === 'walk' && Math.abs(q.x - p.x) < 230 && Math.abs(q.y - p.y) < 120) q.chief >= 0 ? this.bossHit(q, q.x >= p.x ? 1 : -1, dmg * 0.5, false) : this.hurt(q, q.x >= p.x ? 1 : -1, dmg * 0.5, 1, false);
     this.hitstop = Math.max(this.hitstop, C.hitstop + Math.min(0.04, this.combo * 0.002) + (crit ? 0.05 : 0));
     this.cameras.main.shake(90, 0.007);
     vibrate(18);
@@ -518,15 +520,82 @@ export class Game extends Phaser.Scene {
     if (t) { this.reflexT = 0.45; this.punch(t); }
   }
 
+  useInst(f: keyof typeof INSTS) {
+    if (f === 'coffee') this.squeeze = Math.max(0, this.squeeze - 50);
+    else if (f === 'energy') this.special = 100;
+    else if (f === 'bonus') { this.addGold(this.killGold() * 40); sfx.coin(); }
+    else if (f === 'protein') this.runAtk *= 1.1;
+    this.game.events.emit('bigtext', INSTS[f].name, INSTS[f].desc, '#ffffff');
+  }
+
+  // 역 사이 돌발 상황: 다음 역에 도착해 문이 닫힐 때까지 이어진다
+  startEvent(force?: string) {
+    const ev = force ?? (Phaser.Utils.Array.GetRandom(['brake', 'blackout', 'rush', 'fever', 'heat']) as string);
+    this.event = ev;
+    const say = (t: string, sub: string, col: string) => this.game.events.emit('bigtext', t, sub, col);
+    if (ev === 'brake') {
+      say('급정거!', '승객들이 우르르 넘어집니다', '#ff7a2c');
+      this.cameras.main.shake(500, 0.02); sfx.boom(); vibrate([80, 40, 80]);
+      this.tweens.add({ targets: this.cameras.main, rotation: 0.035, duration: 120, yoyo: true, ease: 'Quad.out' });
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      for (const p of this.pax) if (p.state === 'walk' && p.chief < 0) { p.stun = 1.4; p.x = Phaser.Math.Clamp(p.x + dir * rand(80, 200), 40, W - 40); }
+      this.squeeze = Math.min(95, this.squeeze + 8);
+    } else if (ev === 'blackout') {
+      say('정전!', '어두워도 버티면 골드 1.5배', '#9fb4ff');
+      this.evGold = 1.5;
+      this.dark = this.add.renderTexture(0, 0, W, H).setOrigin(0).setDepth(2050);
+      this.darkLight = this.make.image({ key: 'fx_light_02', add: false }).setScale(1.15);
+      sfx.bonk();
+    } else if (ev === 'rush') {
+      say('출근 러시!', '사람이 두 배, 골드도 두 배', '#ff3b2f');
+      this.evSpawn = 2; this.evGold = 2;
+    } else if (ev === 'fever') {
+      say('럭키 칸!', '골드 2배, 필살 게이지 2배', '#ffd23a');
+      this.evGold = 2; this.evSpecial = 2; sfx.fanfare();
+    } else if (ev === 'heat') {
+      say('냉방 고장!', '압박 40% 더, 열받아서 공격력 +25%', '#ff5a3a');
+      this.evSqueeze = 1.4; this.evAtk = 1.25;
+      this.tint = this.add.rectangle(0, 0, W, H, 0xff4a1a, 0.12).setOrigin(0).setDepth(2040);
+      this.tweens.add({ targets: this.tint, fillAlpha: 0.2, yoyo: true, repeat: -1, duration: 900 });
+    }
+    if (ev === 'fever') {
+      this.tint = this.add.rectangle(0, 0, W, H, 0xffd23a, 0.08).setOrigin(0).setDepth(2040).setBlendMode(Phaser.BlendModes.ADD);
+      this.tweens.add({ targets: this.tint, fillAlpha: 0.16, yoyo: true, repeat: -1, duration: 500 });
+    }
+    this.game.events.emit('event', ev);
+  }
+  clearEvent() {
+    if (!this.event) return;
+    this.event = ''; this.evGold = 1; this.evSpecial = 1; this.evSqueeze = 1; this.evSpawn = 1; this.evAtk = 1;
+    this.dark?.destroy(); this.dark = null; this.tint?.destroy(); this.tint = null; this.darkLight?.destroy(); this.darkLight = null;
+    this.game.events.emit('event', '');
+  }
+  stepDark() {
+    if (!this.dark || !this.darkLight) return;
+    this.dark.clear().fill(0x05060c, 0.9);
+    this.dark.erase(this.darkLight, this.heroX, this.heroY - 120);
+  }
+
+  // 백팩 방패: 압박이 꽉 차도 한 번 버틴다
+  useShield() {
+    this.shields--; this.squeeze = 45;
+    this.cameras.main.flash(200, 160, 200, 255); this.cameras.main.shake(300, 0.014); sfx.boom(); vibrate([60, 40, 120]);
+    for (const p of this.pax) if (p.state === 'walk' && p.chief < 0 && Math.abs(p.x - this.heroX) < 360) { p.stun = 0.9; p.x += (p.x >= this.heroX ? 1 : -1) * 160; }
+    this.game.events.emit('bigtext', '백팩 방패!', this.shields > 0 ? `남은 방패 ${this.shields}개` : '방패가 다 떨어졌어요', '#8fb4ff');
+    if (this.lv.shield >= 3 && this.whirlPhase === 'none') this.time.delayedCall(300, () => !this.over && this.startWhirl());
+  }
+
   // 역을 떠날 때마다 증강 카드 3장 중 1장
   offerAugment() {
     this.pressing = false; this.charge = 0; this.energy.stop(); this.chargeRing.setVisible(false); this.dim.setAlpha(0);
     this.scene.pause();
     this.scene.launch('aug', {
       levels: this.lv, station: stationAt(this.station - 1).name,
-      onPick: (f: Fam) => {
-        this.lv[f] = Math.min(3, this.lv[f] + 1);
+      onPick: (f: Card) => {
         this.scene.resume();
+        if (isInst(f)) { this.useInst(f); return; }
+        this.lv[f] = Math.min(3, this.lv[f] + 1);
+        if (f === 'shield') this.shields++;
         if (this.lv[f] === 3) this.game.events.emit('bigtext', '초진화!', FAMS[f].evo, '#ffd23a');
         this.game.events.emit('aug', this.lv);
       },
@@ -1034,12 +1103,12 @@ export class Game extends Phaser.Scene {
     this.stepPax(dt);
     this.reflex(dt);
     this.stepPet(dt);
-    this.renderScene(dt, raw);
+    this.renderScene(dt, raw); this.stepDark();
 
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
     this.emitHud();
 
-    if (this.squeeze >= 100) this.finish('squeezed');
+    if (this.squeeze >= 100) { if (this.shields > 0) this.useShield(); else this.finish('squeezed'); }
   }
 
   // 월급날 특급: 45초 동안 쏟아지는 승객, 골드 5배, 끼여도 안 죽음
@@ -1075,7 +1144,7 @@ export class Game extends Phaser.Scene {
         // 무리 지어 탄다: 역이 갈수록 한 번에 여러 명
         const n = 1 + (Math.random() < Math.min(0.6, this.station * 0.06) ? 1 : 0) + (Math.random() < Math.min(0.3, this.station * 0.02) ? 1 : 0);
         for (let i = 0; i < n; i++) this.spawn(false);
-        this.spawnT = (C.rideSpawnGap * rand(0.7, 1.3) * n) / diffAt(this.station);
+        this.spawnT = (C.rideSpawnGap * rand(0.7, 1.3) * n) / diffAt(this.station) / this.evSpawn;
       }
       if (this.phaseT <= 0) this.openDoors();
     } else {
@@ -1091,6 +1160,8 @@ export class Game extends Phaser.Scene {
         this.station++; track('stations'); this.phase = 'ride'; this.phaseT = C.rideSeconds; this.spawnT = 1;
         this.drawWindows('ride');
         this.game.events.emit('station', this.stationInfo(false));
+        this.clearEvent();
+        if (this.station >= 2 && !stationAt(this.station).boss && this.mode === 'normal' && Math.random() < 0.4) this.time.delayedCall(1200, () => !this.over && this.startEvent());
         if (this.station % LOOP_LEN === 0) this.time.delayedCall(200, () => this.game.events.emit('bigtext', `${this.station / LOOP_LEN + 1}바퀴째!`, '승객이 더 거칠어집니다', '#ff7a2c'));
         // 증강은 2역마다: 12장이 한 바퀴(23역)에 걸쳐 나오게 해서 중반에 다 차버리지 않게
         if (this.station % 2 === 0) this.time.delayedCall(450, () => !this.over && this.mode === 'normal' && this.offerAugment());
@@ -1160,7 +1231,7 @@ export class Game extends Phaser.Scene {
         else { p.x += p.vx * dt; p.pressing = false; }
         stop = Math.max(stop, Math.abs(p.x - cx) - half) + half * 1.15;
       });
-      if (queued) rate += C.squeezePerSec * (1 + C.squeezeQueueBonus * (queued - 1)) * this.squeezeMul * (1 + this.station * 0.05); // 갈수록 미는 힘도 세짐
+      if (queued) rate += C.squeezePerSec * (1 + C.squeezeQueueBonus * (queued - 1)) * this.squeezeMul * this.evSqueeze * (1 + this.station * 0.05); // 갈수록 미는 힘도 세짐
     });
     // 보스는 군중 뒤에 묻혀 화면 밖에 걸리지 않게
     for (const p of this.pax) if (p.chief >= 0 && p.state === 'walk' && p.t > 1.2) p.x = Phaser.Math.Clamp(p.x, 110, W - 110);
