@@ -36,6 +36,9 @@ export class Game extends Phaser.Scene {
   pax: Pax[] = [];
   hero!: Phaser.GameObjects.Image;
   heroPose = 'idle';
+  punchAlt = false;
+  idleTex = '';
+  squeezeRate = 0;
   heroPoseT = 0;
   heroDir: 1 | -1 = 1;
   heroLunge = 0;
@@ -135,7 +138,7 @@ export class Game extends Phaser.Scene {
     this.mode = d?.mode ?? 'normal';
     this.modeT = this.mode === 'boss' ? 90 : 45; this.modeEnd = performance.now() + this.modeT * 1000; this.rushKills = 0; this.rushT = 1.2;
     Object.assign(this, {
-      pax: [], heroPose: 'idle', heroPoseT: 0, heroDir: 1, heroLunge: 0, heroX: W / 2, heroY: FLOOR, heroReturnT: 0, lv: emptyLevels(), reflexT: 0, gold: 0, goldF: 0, xpF: 0, petT: 1, petBusy: false, hitstop: 0, slow: 1, slowT: 0, time_: 0,
+      pax: [], heroPose: 'idle', punchAlt: false, idleTex: '', squeezeRate: 0, heroPoseT: 0, heroDir: 1, heroLunge: 0, heroX: W / 2, heroY: FLOOR, heroReturnT: 0, lv: emptyLevels(), reflexT: 0, gold: 0, goldF: 0, xpF: 0, petT: 1, petBusy: false, hitstop: 0, slow: 1, slowT: 0, time_: 0,
       station: 0, phase: 'ride', phaseT: C.rideSeconds, toBoard: 0, spawnT: 0.8, doorOpen: 0,
       pressing: false, holdT: 0, charge: 0, pressHit: false, chargeTick: 0, whirlT: 0, whirlPhase: 'none', ghostT: 0, whooshT: 0,
       score: 0, combo: 0, comboT: 0, squeeze: 0, special: 0, stats: { hits: 0, misses: 0, maxCombo: 0, bestMulti: 0 }, over: false,
@@ -299,7 +302,7 @@ export class Game extends Phaser.Scene {
   }
 
   setHero(pose: string, hold = 0) {
-    this.heroPose = pose; this.heroPoseT = hold;
+    this.heroPose = pose; this.heroPoseT = hold; this.idleTex = pose === 'idle' ? 'idle' : '';
     this.hero.setTexture(hk(pose));
   }
 
@@ -399,7 +402,7 @@ export class Game extends Phaser.Scene {
       const n = Math.min(5, 1 + Math.floor(dist / 60));
       for (let i = 1; i <= n; i++) {
         const gx = lerp(from, x, i / (n + 1)), gy = lerp(fromY, y, i / (n + 1));
-        const gh = this.add.image(gx, gy + 6, hk('punch')).setOrigin(this.hero.originX, this.hero.originY)
+        const gh = this.add.image(gx, gy + 6, hk('run')).setOrigin(this.hero.originX, this.hero.originY)
           .setScale(H_SCALE * persp(gy)).setFlipX(dir < 0).setDepth(gy + 1).setTintFill(0xfff1c2).setAlpha(0.15 + 0.35 * (i / n));
         this.tweens.add({ targets: gh, alpha: 0, duration: 160 + i * 20, onComplete: () => gh.destroy() });
       }
@@ -418,7 +421,8 @@ export class Game extends Phaser.Scene {
     this.dashTo(p.x - dir * 78 * p.base, dir, p.y + 2);
     this.heroDir = dir as 1 | -1;
     this.hero.setFlipX(dir < 0);
-    this.setHero('punch', 0.14);
+    this.punchAlt = !this.punchAlt;
+    this.setHero(this.punchAlt ? 'punch2' : 'punch', 0.14);
     this.heroLunge = 26;
     const crit = Math.random() < STAT.crit(lvl('crit')) + (curChar().perk.crit ?? 0) + gearCrit();
     const g = this.award(1, crit ? 2 : 1);
@@ -1126,6 +1130,7 @@ export class Game extends Phaser.Scene {
     });
     // 보스는 군중 뒤에 묻혀 화면 밖에 걸리지 않게
     for (const p of this.pax) if (p.chief >= 0 && p.state === 'walk' && p.t > 1.2) p.x = Phaser.Math.Clamp(p.x, 110, W - 110);
+    this.squeezeRate = this.whirlPhase === 'none' ? rate : 0;
     if (rate && this.whirlPhase === 'none') this.squeeze += rate * dt;
     else this.squeeze -= C.squeezeRecover * this.recoverMul * dt;
     this.squeeze = Phaser.Math.Clamp(this.squeeze, 0, 100);
@@ -1152,10 +1157,12 @@ export class Game extends Phaser.Scene {
         continue;
       }
       if (p.state === 'walk') {
-        const s = Math.sin(this.time_ * 10 + p.seed);
-        const tex = p.pressing ? 'press' : s > 0.35 ? 'walkA' : s < -0.35 ? 'walkB' : 'stand';
+        // 걸음 주기는 걷는 속도에 맞춘다 (빠른 승객일수록 빨리 걷는다)
+        const ph = this.time_ * Math.abs(p.vx) * 0.01 + p.seed;
+        const f = ((Math.floor(ph * 4) % 4) + 4) % 4;
+        const tex = p.pressing ? 'press' : (['walkC', 'walkP', 'walkD', 'walkP'] as const)[f];
         p.img.setTexture(`${p.tk}_${tex}`);
-        p.img.y = p.y - (p.pressing ? 0 : Math.abs(s) * 5);
+        p.img.y = p.y - (p.pressing ? 0 : (f % 2 ? 7 : 0) * p.base);
         p.img.setRotation(p.pressing ? p.facing * 0.06 * Math.sin(this.time_ * 30) : 0);
         p.img.setDepth(p.y);
       } else if (p.state === 'fly' || p.state === 'splat') {
@@ -1212,6 +1219,10 @@ export class Game extends Phaser.Scene {
       if (this.heroPoseT <= 0 && this.whirlPhase === 'none' && !(this.pressing && this.charge > 0)) this.setHero('idle');
     }
     this.heroLunge = Math.max(0, this.heroLunge - raw * 200);
+    if (this.heroPose === 'idle' && this.whirlPhase === 'none' && !this.over) {
+      const pose = this.squeezeRate > 0 && this.squeeze > 25 ? 'hurt' : Math.sin(this.time_ * 5.5) > 0 ? 'idle' : 'idleB';
+      if (this.idleTex !== pose) { this.idleTex = pose; this.hero.setTexture(hk(pose)); }
+    } else this.idleTex = '';
     if (!(this.pressing && this.charge > 0) && this.whirlPhase === 'none') {
       const breathe = this.heroPose === 'idle' ? Math.sin(this.time_ * 4) * 0.012 : 0;
       const ps = persp(this.heroY);
