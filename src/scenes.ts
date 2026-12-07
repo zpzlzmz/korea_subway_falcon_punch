@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { RES, baseCam } from './res';
 import { W, H, addBg } from './bg';
 import { DISPLAY } from './game';
-import { unlockAudio, sfx } from './sfx';
+import { unlockAudio, sfx, calm, toggleCalm } from './sfx';
 import { music } from './music';
 import { RAR, SLOT_NAME, MAX_LV, BOX_COST, items, equipped, isEquipped, openBox, equip, sell, sellPrice, enhance, enhanceCost, enhanceRate, statText, itemName, type Item, type Slot } from './gear';
 import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, xpState, CHARS, buyChar, selectChar, PETS, ownsPet, curPet, petTap, dunLeft, useDun, DUN_PER_DAY, COSTUMES, ownsCostume, wearing, costumeTap, CHARS as CH2, type UpKey } from './meta';
@@ -40,18 +40,49 @@ export class Title extends Phaser.Scene {
     baseCam(this);
     addBg(this);
     this.add.rectangle(W / 2, H / 2, W, H, 0x101425, 0.55);
-    const snd = this.add.text(40, 40, music.muted ? '🔇' : '🔊', { fontSize: '46px' }).setDepth(50).setInteractive({ useHandCursor: true });
-    snd.on('pointerup', () => { unlockAudio(); snd.setText(music.toggleMute() ? '🔇' : '🔊'); });
+    // 설정 알약 버튼 2개: 소리, 흔들림·진동
+    const pill = (x: number, label: () => string, tap: () => void) => {
+      const t = this.add.text(x, 34, label(), { fontFamily: BODY, fontSize: '22px', fontStyle: '900', color: '#ffffff', backgroundColor: '#1d1a24cc', padding: { x: 14, y: 8 } }).setDepth(50).setInteractive({ useHandCursor: true });
+      t.on('pointerup', () => { unlockAudio(); tap(); t.setText(label()); });
+      return t;
+    };
+    const p1 = pill(24, () => `소리 ${music.muted ? '끔' : '켬'}`, () => music.toggleMute());
+    pill(p1.x + p1.width + 10, () => `흔들림 ${calm ? '약하게' : '켬'}`, () => toggleCalm());
     // 포스터 구도: 주인공 크게, 날아가는 승객
-    const hero = this.add.image(W / 2 + 40, H - 420, hk('punch')).setScale(0.72);
-    this.tweens.add({ targets: hero, y: H - 430, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.inOut' });
+    // 뒤에서 천천히 도는 집중선 (정지 화면이어도 움직이게)
+    const rays = this.add.graphics().setPosition(W / 2 + 40, H - 640).setAlpha(0);
+    for (let k = 0; k < 18; k++) {
+      const a0 = (k / 18) * Math.PI * 2, a1 = a0 + Math.PI / 30;
+      rays.fillStyle(k % 2 ? 0xffd23a : 0xff6b2c, 0.16).fillTriangle(0, 0, Math.cos(a0) * 1100, Math.sin(a0) * 1100, Math.cos(a1) * 1100, Math.sin(a1) * 1100);
+    }
+    this.tweens.add({ targets: rays, angle: 360, duration: 24000, repeat: -1 });
+    this.tweens.add({ targets: rays, alpha: 1, delay: 700, duration: 500 });
+    // 주인공: 아래에서 쾅 착지 → 좌우 번갈아 펀치
+    const hero = this.add.image(W / 2 + 40, H + 400, hk('punch')).setScale(0.72);
+    this.tweens.add({ targets: hero, y: H - 420, delay: 550, duration: 260, ease: 'Quad.in', onComplete: () => {
+      this.cameras.main.shake(160, 0.012); sfx.punch(1.1);
+      for (let k = 0; k < 10; k++) {
+        const d = this.add.circle(W / 2 + 40 + Phaser.Math.Between(-140, 140), H - 230, Phaser.Math.Between(10, 22), 0xd8d2c4, 0.8);
+        this.tweens.add({ targets: d, x: d.x + Phaser.Math.Between(-120, 120), y: d.y - Phaser.Math.Between(20, 80), alpha: 0, scale: 2, duration: 500, onComplete: () => d.destroy() });
+      }
+      this.tweens.add({ targets: hero, y: H - 430, yoyo: true, repeat: -1, duration: 900, ease: 'Sine.inOut' });
+      let alt = false;
+      this.time.addEvent({ delay: 1400, loop: true, callback: () => {
+        alt = !alt; hero.setTexture(hk(alt ? 'punch2' : 'punch'));
+        hero.setScale(0.8, 0.66); this.tweens.add({ targets: hero, scaleX: 0.72, scaleY: 0.72, duration: 180, ease: 'Back.out' });
+        const sp = this.add.image(W / 2 + 190, H - 600, 'spark').setScale(0.3);
+        this.tweens.add({ targets: sp, scale: 1.1, alpha: 0, duration: 260, onComplete: () => sp.destroy() });
+      } });
+    } });
     const flyers = [[150, 640, 3, -30], [600, 560, 0, 40], [120, 900, 2, -70], [620, 860, 4, 60]] as const;
     flyers.forEach(([x, y0, look, a], i) => {
       const y = y0 + (H - 1280) * 0.6;
-      const p = this.add.image(x, y, `p${look}_fly`).setScale(0.48 * (i % 2 ? 1 : -1), 0.48).setAngle(a);
-      this.tweens.add({ targets: p, angle: a + (i % 2 ? 20 : -20), y: y - 14, yoyo: true, repeat: -1, duration: 600 + i * 120, ease: 'Sine.inOut' });
+      const p = this.add.image(x < W / 2 ? -200 : W + 200, y + 200, `p${look}_fly`).setScale(0.48 * (i % 2 ? 1 : -1), 0.48).setAngle(a * 4);
+      // 승객들이 화면 밖에서 날아 들어온다
+      this.tweens.add({ targets: p, x, y, angle: a, delay: 820 + i * 90, duration: 380, ease: 'Back.out', onComplete: () =>
+        this.tweens.add({ targets: p, angle: a + (i % 2 ? 20 : -20), y: y - 14, yoyo: true, repeat: -1, duration: 600 + i * 120, ease: 'Sine.inOut' }) });
     });
-    this.add.image(W / 2 + 150, H - 580, 'spark').setScale(0.9).setAlpha(0.95);
+
     // 타이틀: 2호선 역 표지판 느낌의 작은 띠 + 두 줄 큰 제목
     const tag = this.add.container(W / 2, 120).setAngle(-4);
     tag.add(this.add.rectangle(0, 0, 300, 64, 0x2fb24a).setStrokeStyle(5, 0x1d1a24));
@@ -60,7 +91,8 @@ export class Title extends Phaser.Scene {
     tag.add(this.add.text(18, 1, '지하철', { fontFamily: DISPLAY, fontSize: '40px', color: '#ffffff' }).setOrigin(0.5));
     const t1 = this.add.text(W / 2, 222, '오늘도 무사히', { fontFamily: DISPLAY, fontSize: '96px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 16 }).setOrigin(0.5).setAngle(-4);
     const t2 = this.add.text(W / 2 + 10, 338, '내릴 수 있을까', { fontFamily: DISPLAY, fontSize: '96px', color: '#ff6b2c', stroke: '#1d1a24', strokeThickness: 16 }).setOrigin(0.5).setAngle(-4);
-    [tag, t1, t2].forEach((o, i) => { o.setScale(0); this.tweens.add({ targets: o, scale: 1, delay: 120 + i * 140, duration: 260, ease: 'Back.out' }); });
+    // 제목은 크게 떨어지듯 쾅쾅 찍힌다
+    [tag, t1, t2].forEach((o, i) => { o.setScale(3).setAlpha(0); this.tweens.add({ targets: o, scale: 1, alpha: 1, delay: 80 + i * 150, duration: 200, ease: 'Quad.in', onComplete: () => { this.cameras.main.shake(90, 0.006 + i * 0.002); sfx.bonk(); } }); });
     if (save.records.length) this.add.text(W / 2, 506, `최고 기록  ${save.records[0].score}점 · ${bestPassed()}역`, { fontFamily: DISPLAY, fontSize: '30px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5);
     this.add.text(W / 2, 440, '2호선 순환, 몇 역까지 버틸 수 있을까', { fontFamily: BODY, fontSize: '28px', fontStyle: '900', color: '#ffffff', backgroundColor: '#101425d9', padding: { x: 22, y: 10 } }).setOrigin(0.5);
     button(this, W / 2, H - 210, '탭해서 탑승', () => this.scene.start('game', { mode: 'normal' }));

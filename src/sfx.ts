@@ -117,7 +117,11 @@ export const sfx = {
   },
 };
 
+// 흔들림·진동 설정 (멀미 나는 사람용). 끄면 진동은 없고 화면 흔들림은 1/4로
+export let calm = (() => { try { return localStorage.getItem('subway-punch-calm') === '1'; } catch { return false; } })();
+export function toggleCalm() { calm = !calm; try { localStorage.setItem('subway-punch-calm', calm ? '1' : '0'); } catch { /* 저장 불가 */ } return calm; }
 export function vibrate(p: number | number[]) {
+  if (calm) return;
   try { (navigator as any).vibrate?.(p); } catch {}
 }
 export const audio = () => (ctx ? { ctx, master } : null);

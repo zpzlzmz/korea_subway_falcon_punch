@@ -5,7 +5,7 @@ import { W, H, FLOOR, WIN, addBg } from './bg';
 import { FAMS, emptyLevels, type Fam, type Levels } from './augment';
 import { gearAtk, gearArmor, gearCrit, gearGold, openBox, RAR, itemName } from './gear';
 import { lvl, save, persist, STAT, addRecord, hk, curChar, addXp, lvAtk, lvGold, xpState, xpNeed, curPet, curCostume, bestPassed, type Mode } from './meta';
-import { sfx, unlockAudio, vibrate } from './sfx';
+import { sfx, unlockAudio, vibrate, calm } from './sfx';
 import { music } from './music';
 
 const P_SCALE = 0.35; // 스프라이트(512px) → 월드
@@ -18,6 +18,7 @@ export const DISPLAY = '"Black Han Sans", "Noto Sans KR", sans-serif';
 type PState = 'walk' | 'orbit' | 'hit' | 'fly' | 'splat' | 'gone';
 interface Pax {
   whirlHit?: boolean;
+  hitTex?: string;
   img: Phaser.GameObjects.Image;
   tk: string; chief: number; hp: number; maxHp: number; stun: number; x: number; y: number; vx: number; vy: number; rot: number; vrot: number;
   base: number; state: PState; facing: 1 | -1; pressing: boolean; t: number; pending?: { vx: number; vy: number; vrot: number }; bounced: boolean; seed: number;
@@ -150,7 +151,7 @@ export class Game extends Phaser.Scene {
     });
   }
 
-  addTrauma(t: number) { this.trauma = Math.min(1, this.trauma + t); }
+  addTrauma(t: number) { this.trauma = Math.min(1, this.trauma + t * (calm ? 0.25 : 1)); }
   stepShake(raw: number) {
     const cam = this.cameras.main, fx = cam.shakeEffect as any;
     this.trauma = Math.max(0, this.trauma - 1.2 * raw);
@@ -363,7 +364,9 @@ export class Game extends Phaser.Scene {
     const armored = p.hitN > 3;
     p.stun = armored ? 0 : 0.12;
     p.x = Phaser.Math.Clamp(p.x + dir * (armored ? 6 : 22), 30, W - 30);
-    p.img.setTexture(`${p.tk}_hit`).setTintFill(0xffffff);
+    // 맞을 때마다 표정을 번갈아 (얼굴 맞음 ↔ 배 맞음)
+    p.hitTex = `${p.tk}_${p.hitN % 2 ? 'hit' : 'hit2'}`;
+    p.img.setTexture(p.hitTex).setTintFill(0xffffff);
     this.time.delayedCall(70, () => p.img.active && p.img.clearTint());
     const hx = p.x - dir * 30 * p.base, hy = p.y - 130 * p.base;
     this.sparks.explode(6, hx, hy);
@@ -1184,7 +1187,7 @@ export class Game extends Phaser.Scene {
         continue;
       }
       if (p.state === 'walk' && p.stun > 0) {
-        p.img.setTexture(`${p.tk}_hit`).setRotation(-p.facing * 0.12).setDepth(p.y);
+        p.img.setTexture(p.hitTex ?? `${p.tk}_hit`).setRotation(-p.facing * 0.12).setDepth(p.y);
         continue;
       }
       if (p.state === 'walk') {

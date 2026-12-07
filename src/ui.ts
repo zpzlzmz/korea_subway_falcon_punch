@@ -4,7 +4,7 @@ import { stationAt } from './config';
 import { W, H, FLOOR } from './bg';
 import { DISPLAY, Game } from './game';
 import { FAMS, type Fam, type Levels } from './augment';
-import { hk, xpState, xpNeed } from './meta';
+import { hk, xpState, xpNeed, save } from './meta';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 
@@ -12,6 +12,8 @@ export class UI extends Phaser.Scene {
   score!: Phaser.GameObjects.Text;
   combo!: Phaser.GameObjects.Text;
   comboN = 0;
+  lastMs = 0;
+  spReady!: Phaser.GameObjects.Text;
   dots: Phaser.GameObjects.Arc[] = [];
   names: Phaser.GameObjects.Text[] = [];
   gSqueeze!: { g: Phaser.GameObjects.Graphics; y: number; color: number; hi: number };
@@ -49,7 +51,7 @@ export class UI extends Phaser.Scene {
 
   create() {
     baseCam(this);
-    this.dots = []; this.names = []; this.comboN = 0; this.goldN = 0; this.modeOn = false; this.shownScore = 0; this.targetScore = 0;
+    this.dots = []; this.names = []; this.comboN = 0; this.lastMs = 0; this.goldN = 0; this.modeOn = false; this.shownScore = 0; this.targetScore = 0;
     // HUD 띠: 카메라가 줌/이동해도 게임 화면이 비치지 않게
     this.add.rectangle(0, 0, W, 244, 0x161922).setOrigin(0);
     this.add.rectangle(0, 240, W, 4, 0x2fb24a).setOrigin(0);
@@ -64,19 +66,20 @@ export class UI extends Phaser.Scene {
     for (let i = 0; i < 8; i++) {
       const x = x0 + ((x1 - x0) * i) / 7;
       this.dots.push(this.add.circle(x, y, 8, 0xffffff));
-      this.names.push(this.add.text(x, y + 18, '', { fontFamily: BODY, fontSize: '17px', fontStyle: '700', color: '#aab2bf' }).setOrigin(0.5, 0));
+      this.names.push(this.add.text(x, y + 10, '', { fontFamily: BODY, fontSize: '18px', fontStyle: '900', color: '#aab2bf' }).setOrigin(0.5, 0));
     }
-    this.lapT = this.add.text(W / 2, 104, '', { fontFamily: DISPLAY, fontSize: '22px', color: '#2fb24a' }).setOrigin(0.5, 1);
+    this.lapT = this.add.text(W / 2, 106, '', { fontFamily: DISPLAY, fontSize: '26px', color: '#4fd36a' }).setOrigin(0.5, 1);
     // 게이지: 둥근 캡슐 + 아이콘 라벨
     const gauge = (yy: number, label: string, color: number, hi: number) => {
-      this.add.text(32, yy, label, { fontFamily: DISPLAY, fontSize: '22px', color: '#e6e9f0' }).setOrigin(0, 0.5);
+      this.add.text(30, yy, label, { fontFamily: DISPLAY, fontSize: '28px', color: '#' + color.toString(16).padStart(6, '0') }).setOrigin(0, 0.5);
       const bg = this.add.graphics();
-      bg.fillStyle(0x0b0d14, 1).fillRoundedRect(108, yy - 12, W - 140, 24, 12);
-      bg.lineStyle(2, 0x3a3f4d, 1).strokeRoundedRect(108, yy - 12, W - 140, 24, 12);
+      bg.fillStyle(0x0b0d14, 1).fillRoundedRect(108, yy - 15, W - 140, 30, 15);
+      bg.lineStyle(3, 0x3a3f4d, 1).strokeRoundedRect(108, yy - 15, W - 140, 30, 15);
       return { g: this.add.graphics(), y: yy, color, hi };
     };
-    this.gSqueeze = gauge(186, '압박', 0xff4d4d, 0xff9a8a);
-    this.gSpecial = gauge(218, '필살', 0xffb02e, 0xffe08a);
+    this.gSqueeze = gauge(182, '압박', 0xff4d4d, 0xff9a8a);
+    this.gSpecial = gauge(220, '필살', 0xffb02e, 0xffe08a);
+    this.spReady = this.add.text(W - 44, 220, '준비 완료!', { fontFamily: DISPLAY, fontSize: '22px', color: '#1d1a24' }).setOrigin(1, 0.5).setDepth(2).setVisible(false);
     // 압박 위험 테두리
     this.danger = this.add.rectangle(W / 2, H / 2, W - 12, H - 12).setStrokeStyle(24, 0xff2d2d).setAlpha(0);
     // 회오리 버튼
@@ -91,8 +94,10 @@ export class UI extends Phaser.Scene {
     this.tweens.add({ targets: this.btn, scale: 1.06, yoyo: true, repeat: -1, duration: 380, ease: 'Sine.inOut' });
 
     // 시작 안내
-    const tip = this.add.text(W / 2, H - 120, '승객 탭 = 돌진 펀치 · 바닥 탭 = 이동\n꾹 눌렀다 떼면 = 주변 싹', { fontFamily: BODY, fontSize: '30px', fontStyle: '900', color: '#ffffff', align: 'center', backgroundColor: '#1d1a24cc', padding: { x: 28, y: 16 } }).setOrigin(0.5);
-    this.time.delayedCall(5000, () => this.tweens.add({ targets: tip, alpha: 0, duration: 400, onComplete: () => tip.destroy() }));
+    const sv = save as any; sv.plays = (sv.plays ?? 0) + 1;
+    const tip = this.add.text(W / 2, H - 300, '승객 탭 = 돌진 펀치 · 바닥 탭 = 이동\n꾹 눌렀다 떼면 = 주변 싹', { fontFamily: BODY, fontSize: '30px', fontStyle: '900', color: '#ffffff', align: 'center', backgroundColor: '#1d1a24cc', padding: { x: 28, y: 16 } }).setOrigin(0.5);
+    if (sv.plays > 3) tip.destroy();
+    else this.time.delayedCall(5000, () => tip.active && this.tweens.add({ targets: tip, alpha: 0, duration: 400, onComplete: () => tip.destroy() }));
 
     const ev = this.game.events;
     const on = (n: string, f: (...a: any[]) => void) => { ev.on(n, f, this); this.events.once('shutdown', () => ev.off(n, f, this)); };
@@ -129,17 +134,23 @@ export class UI extends Phaser.Scene {
       this.comboDmg.setText(h.combo > 1 ? `딜 +${Math.round(((h as any).comboMul - 1) * 100)}%` : '');
       if (h.combo > 1) { this.combo.setScale(1.35); this.tweens.add({ targets: this.combo, scale: 1, duration: 160, ease: 'Back.out' }); }
       this.combo.setColor(h.combo >= 30 ? '#ff3b2f' : h.combo >= 10 ? '#ff7a2c' : '#ffb02e');
+      // 콤보 고비마다 화면 가운데 큰 글씨 (소리 없이 봐도 신나게)
+      const MS: [number, string, string][] = [[10, '좋아!', '#ffb02e'], [25, '미쳤다!', '#ff7a2c'], [50, '출근길 무쌍', '#ff3b2f'], [100, '전설의 직장인', '#ff6ad5'], [200, '인간 태풍', '#5fd0ff']];
+      const m = MS.find(([n]) => h.combo >= n && this.lastMs < n);
+      if (m) { this.lastMs = m[0]; this.bigText(`${m[0]} 콤보!`, m[1], m[2]); }
+      if (h.combo < this.lastMs) this.lastMs = h.combo < 10 ? 0 : this.lastMs;
     }
     const draw = (b: { g: Phaser.GameObjects.Graphics; y: number; color: number; hi: number }, v: number, pulse: boolean) => {
       const full = W - 146, w = Math.max(0, (full * v) / 100);
       b.g.clear();
       if (w < 6) return;
       const c = pulse && Math.sin(this.time.now / 80) > 0 ? 0xffffff : b.color;
-      b.g.fillStyle(c, 1).fillRoundedRect(111, b.y - 9, w, 18, 9);
-      b.g.fillStyle(b.hi, 0.9).fillRoundedRect(115, b.y - 7, Math.max(0, w - 8), 5, 2.5);
+      b.g.fillStyle(c, 1).fillRoundedRect(111, b.y - 12, w, 24, 12);
+      b.g.fillStyle(b.hi, 0.9).fillRoundedRect(117, b.y - 9, Math.max(0, w - 12), 6, 3);
     };
     draw(this.gSqueeze, h.squeeze, h.squeeze > 80);
     draw(this.gSpecial, h.special, h.special >= 100);
+    this.spReady.setVisible(h.special >= 100 && !h.whirl);
     this.danger.setAlpha(h.squeeze > 65 ? ((h.squeeze - 65) / 35) * (0.5 + 0.5 * Math.sin(this.time.now / 70)) : 0);
     this.btn.setVisible(h.special >= 100 && !h.whirl);
     const ws = Math.max(0, h.station - 2);
@@ -157,7 +168,7 @@ export class UI extends Phaser.Scene {
       const done = i < h.station, cur = i === h.station;
       d.setFillStyle(done ? 0x2fb24a : cur ? (s.boss ? 0xff4d4d : 0x2fb24a) : 0xffffff);
       d.setScale(cur ? (h.riding ? 1.25 + 0.15 * Math.sin(this.time.now / 120) : 1.6) : 1);
-      this.names[j].setColor(cur ? '#ffffff' : s.boss ? '#ff8a8a' : done ? '#6f7887' : '#aab2bf');
+      this.names[j].setColor(cur ? '#ffffff' : s.boss ? '#ff8a8a' : done ? '#6f7887' : '#aab2bf').setFontSize(cur ? '20px' : '18px');
     });
   }
 
