@@ -5,7 +5,7 @@ import { DISPLAY } from './game';
 import { unlockAudio, sfx, calm, toggleCalm } from './sfx';
 import { music } from './music';
 import { RAR, SLOT_NAME, MAX_LV, BOX_COST, items, equipped, isEquipped, openBox, openBoxes, equip, sell, sellPrice, enhance, enhanceCost, enhanceRate, statText, itemName, rarName, rarColor, tier, mates, merge, mergeAll, type Item, type Slot } from './gear';
-import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, xpState, CHARS, buyChar, selectChar, PETS, ownsPet, curPet, petTap, dunLeft, useDun, DUN_PER_DAY, COSTUMES, ownsCostume, wearing, costumeTap, CHARS as CH2, type UpKey } from './meta';
+import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, xpState, CHARS, buyChar, selectChar, PETS, ownsPet, curPet, petTap, dunLeft, useDun, DUN_PER_DAY, COSTUMES, ownsCostume, wearing, costumeTap, CHARS as CH2, kfmt, persist, daily, MISSIONS, ATTEND, attend, canAttend, missionGold, missionsReady, offlinePending, claimOffline, touchSeen, OFFLINE_CAP_MIN, type UpKey } from './meta';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 
@@ -93,15 +93,51 @@ export class Title extends Phaser.Scene {
     const t2 = this.add.text(W / 2 + 10, 338, '내릴 수 있을까', { fontFamily: DISPLAY, fontSize: '96px', color: '#ff6b2c', stroke: '#1d1a24', strokeThickness: 16 }).setOrigin(0.5).setAngle(-4);
     // 제목은 크게 떨어지듯 쾅쾅 찍힌다
     [tag, t1, t2].forEach((o, i) => { o.setScale(3).setAlpha(0); this.tweens.add({ targets: o, scale: 1, alpha: 1, delay: 80 + i * 150, duration: 200, ease: 'Quad.in', onComplete: () => { this.cameras.main.shake(90, 0.006 + i * 0.002); sfx.bonk(); } }); });
-    if (save.records.length) this.add.text(W / 2, 506, `최고 기록  ${save.records[0].score}점 · ${bestPassed()}역`, { fontFamily: DISPLAY, fontSize: '30px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5);
+    if (save.records.length) this.add.text(W / 2, 506, `최고 기록  ${kfmt(save.records[0].score)}점 · ${bestPassed()}역`, { fontFamily: DISPLAY, fontSize: '30px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5);
     this.add.text(W / 2, 440, '2호선 순환, 몇 역까지 버틸 수 있을까', { fontFamily: BODY, fontSize: '28px', fontStyle: '900', color: '#ffffff', backgroundColor: '#101425d9', padding: { x: 22, y: 10 } }).setOrigin(0.5);
     button(this, W / 2, H - 210, '탭해서 탑승', () => this.scene.start('game', { mode: 'normal' }));
     // 아래 메뉴 4칸
-    ([['캐릭터', 'chars', 0x7a4fd6], ['장비', 'gear', 0xc2453c], ['강화', 'shop', 0x2f6fd6], ['던전', 'dungeon', 0x1d8f6a]] as const).forEach(([label, key, col], i) => {
-      button(this, W / 2 + (i - 1.5) * 172, H - 82, label, () => this.scene.start(key), 220, col, false).setScale(0.7);
+    ([['캐릭터', 'chars', 0x7a4fd6], ['장비', 'gear', 0xc2453c], ['강화', 'shop', 0x2f6fd6], ['던전', 'dungeon', 0x1d8f6a], ['미션', 'missions', 0xd68a1d]] as const).forEach(([label, key, col], i) => {
+      const bt = button(this, W / 2 + (i - 2) * 138, H - 82, label, () => this.scene.start(key), 200, col, false).setScale(0.62);
+      if (key === 'missions' && missionsReady()) {
+        const dot = this.add.circle(bt.x + 54, bt.y - 30, 13, 0xff3b2f).setStrokeStyle(3, 0xffffff).setDepth(20);
+        this.tweens.add({ targets: dot, scale: 1.3, yoyo: true, repeat: -1, duration: 400 });
+      }
     });
-    const gt = this.add.text(W - 24, 24, `Lv ${xpState().lv}   G ${save.gold}`, { fontFamily: DISPLAY, fontSize: '36px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(1, 0);
+    // 방치 보상: 5분 넘게 쉬었으면 모인 골드를 보여준다
+    const off = offlinePending();
+    if (off.min >= 5 && off.gold > 0) this.time.delayedCall(1300, () => this.offlinePopup(off.min, off.gold));
+    else touchSeen();
+    const gt = this.add.text(W - 24, 24, `Lv ${xpState().lv}   G ${kfmt(save.gold)}`, { fontFamily: DISPLAY, fontSize: '36px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(1, 0);
     gt.setDepth(10);
+  }
+
+  offlinePopup(min: number, gold: number) {
+    const c = this.add.container(W / 2, H / 2).setDepth(100);
+    const dim = this.add.rectangle(0, 0, W, H, 0x000000, 0.6).setInteractive();
+    const g = this.add.graphics();
+    g.fillStyle(0xfaf7ef, 1).fillRoundedRect(-280, -230, 560, 460, 28);
+    g.lineStyle(6, 0x1d1a24, 1).strokeRoundedRect(-280, -230, 560, 460, 28);
+    const h = Math.floor(min / 60), m = min % 60;
+    c.add([dim, g,
+      this.add.text(0, -170, '퇴근한 동안', { fontFamily: DISPLAY, fontSize: '44px', color: '#1d1a24' }).setOrigin(0.5),
+      this.add.text(0, -110, `${h ? `${h}시간 ` : ''}${m}분 동안 골드가 쌓였어요${min >= OFFLINE_CAP_MIN ? ' (최대)' : ''}`, { fontFamily: BODY, fontSize: '24px', fontStyle: '900', color: '#6b6f7a' }).setOrigin(0.5),
+      this.add.circle(-150, -10, 40, 0xf5c542).setStrokeStyle(5, 0x1d1a24),
+      this.add.text(-150, -8, 'G', { fontFamily: DISPLAY, fontSize: '46px', color: '#8a5a00' }).setOrigin(0.5),
+      this.add.text(-90, -10, kfmt(gold), { fontFamily: DISPLAY, fontSize: '80px', color: '#1d1a24' }).setOrigin(0, 0.5),
+      this.add.text(0, 70, `최고 기록이 높을수록 많이 쌓여요 · 최대 ${OFFLINE_CAP_MIN / 60}시간`, { fontFamily: BODY, fontSize: '20px', fontStyle: '700', color: '#8a8f9a' }).setOrigin(0.5)]);
+    const bt = this.add.rectangle(0, 160, 320, 90, 0xff6b2c).setStrokeStyle(5, 0x1d1a24).setInteractive({ useHandCursor: true });
+    c.add([bt, this.add.text(0, 160, '받기', { fontFamily: DISPLAY, fontSize: '46px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 6 }).setOrigin(0.5)]);
+    c.setScale(0.6).setAlpha(0);
+    this.tweens.add({ targets: c, scale: 1, alpha: 1, duration: 220, ease: 'Back.out' });
+    bt.on('pointerup', () => {
+      unlockAudio(); claimOffline(); sfx.boom();
+      for (let k = 0; k < 14; k++) {
+        const coin = this.add.circle(W / 2 + Phaser.Math.Between(-120, 120), H / 2, 16, 0xf5c542).setStrokeStyle(3, 0x1d1a24).setDepth(101);
+        this.tweens.add({ targets: coin, x: W - 120, y: 44, delay: k * 30, duration: 500, ease: 'Cubic.in', onComplete: () => coin.destroy() });
+      }
+      this.tweens.add({ targets: c, alpha: 0, scale: 0.8, duration: 200, onComplete: () => { c.destroy(); this.scene.restart(); } });
+    });
   }
 }
 
@@ -130,7 +166,7 @@ export class Result extends Phaser.Scene {
     const sc = this.add.text(W / 2 - 262, cy + 74, '0', { fontFamily: DISPLAY, fontSize: '130px', color: '#1d1a24' });
     let lastTick = 0;
     this.tweens.addCounter({ from: 0, to: d.score, duration: 1000, ease: 'Cubic.out', onUpdate: (t) => {
-      sc.setText(Math.round(t.getValue() ?? 0).toLocaleString());
+      sc.setText(kfmt(t.getValue() ?? 0));
       // 숫자가 올라가는 동안 틱 소리 + 살짝 튀기
       const now = this.time.now; if (now - lastTick > 70) { lastTick = now; sfx.bonk(); sc.setScale(1.06); this.tweens.add({ targets: sc, scale: 1, duration: 60 }); }
     } });
@@ -189,7 +225,7 @@ export class Result extends Phaser.Scene {
       }
     });
     // 골드: 죽어도 남는다
-    const gl = this.add.text(W / 2 + 70, cy + ch + 46, `+${d.gold ?? 0} 골드  ·  보유 ${save.gold}`, { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 8 }).setOrigin(0.5).setAlpha(0);
+    const gl = this.add.text(W / 2 + 70, cy + ch + 46, `+${kfmt(d.gold ?? 0)} 골드  ·  보유 ${kfmt(save.gold)}`, { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 8 }).setOrigin(0.5).setAlpha(0);
     this.tweens.add({ targets: gl, alpha: 1, delay: 800, duration: 200 });
     button(this, W / 2 - 175, H - 130, '업그레이드', () => this.scene.start('shop'), 290, 0x2f6fd6, false);
     button(this, W / 2 + 165, H - 130, '다시 출근', () => this.scene.start('game', { mode: 'normal' }), 330);
@@ -209,7 +245,7 @@ export class Shop extends Phaser.Scene {
     this.add.text(W / 2, top, '출근 전 준비', { fontFamily: DISPLAY, fontSize: '68px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5);
     const goldT = this.add.text(W / 2, top + 76, '', { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5);
     const rows: (() => void)[] = [];
-    const refresh = () => { goldT.setText(`보유 골드  G ${save.gold}`); rows.forEach((r) => r()); };
+    const refresh = () => { goldT.setText(`보유 골드  G ${kfmt(save.gold)}`); rows.forEach((r) => r()); };
     UP_KEYS.forEach((k: UpKey, i) => {
       const U = UPS[k];
       // 화면이 짧으면 줄 간격과 크기를 줄여 출발 버튼과 겹치지 않게
@@ -236,10 +272,10 @@ export class Shop extends Phaser.Scene {
       c.add([name, lv, desc, bb, bt]);
       rows.push(() => {
         const l = save.up[k], max = l >= U.max, price = cost(k, l), ok = !max && save.gold >= price;
-        lv.setText(max ? 'MAX' : `Lv ${l}/${U.max}`);
+        lv.setText(max ? 'MAX' : U.max === Infinity ? `Lv ${l} · 무한` : `Lv ${l}/${U.max}`);
         desc.setText(l === 0 ? `다음: ${U.desc(1)}` : `현재: ${U.desc(l)}`);
-        pips.forEach((pp, j) => pp.setFillStyle(j < Math.floor((l * pips.length) / U.max) ? U.color : 0x3a3f50));
-        bt.setText(max ? 'MAX' : `G ${price}`);
+        pips.forEach((pp, j) => pp.setFillStyle(j < (U.max === Infinity ? l % 10 : Math.floor((l * pips.length) / U.max)) ? U.color : 0x3a3f50));
+        bt.setText(max ? 'MAX' : `G ${kfmt(price)}`);
         bb.setFillStyle(max ? 0x3a3f50 : ok ? 0xf5c542 : 0x5a5f6e);
         bt.setColor(max || !ok ? '#aab2bf' : '#1d1a24');
       });
@@ -282,7 +318,7 @@ export class Chars extends Phaser.Scene {
     this.add.text(W / 2, top, '캐릭터', { fontFamily: DISPLAY, fontSize: '68px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5);
     const goldT = this.add.text(W / 2, top + 76, '', { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5);
     const cards: (() => void)[] = [];
-    const refresh = () => { goldT.setText(`보유 골드  G ${save.gold}`); cards.forEach((f) => f()); };
+    const refresh = () => { goldT.setText(`보유 골드  G ${kfmt(save.gold)}`); cards.forEach((f) => f()); };
     CHARS.forEach((ch, i) => {
       const k = Math.min(1, (H - 230 - (top + 130)) / 940);
       const cx = W / 2 + (i % 2 ? 160 : -160), cy = top + 130 + k * (235 + Math.floor(i / 2) * 470);
@@ -368,7 +404,7 @@ export class Gear extends Phaser.Scene {
     this.dyn.removeAll(true);
     const d = this.dyn, top = Math.max(104, (H - 1280) / 2 + 90);
     d.add(this.add.text(W / 2, top, '장비', { fontFamily: DISPLAY, fontSize: '64px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5));
-    d.add(this.add.text(W / 2, top + 64, `보유 골드  G ${save.gold}`, { fontFamily: DISPLAY, fontSize: '36px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5));
+    d.add(this.add.text(W / 2, top + 64, `보유 골드  G ${kfmt(save.gold)}`, { fontFamily: DISPLAY, fontSize: '36px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5));
     // 장착 칸 3개
     (['w', 'a', 'c'] as Slot[]).forEach((s, i) => {
       const it = equipped(s);
@@ -388,7 +424,7 @@ export class Gear extends Phaser.Scene {
       d.add(this.add.text(W / 2 - 296, py + 22, max ? '최대 강화' : `강화 성공 ${Math.round(enhanceRate(it.lv) * 100)}% · 실패해도 단계 유지`, { fontFamily: BODY, fontSize: '19px', fontStyle: '700', color: '#9aa3b2' }));
       const eb = this.add.rectangle(W / 2 + 140, py - 30, 140, 64, max ? 0x3a3f50 : save.gold >= enhanceCost(it) ? 0xf5c542 : 0x5a5f6e).setStrokeStyle(3, 0x1d1a24).setInteractive({ useHandCursor: true });
       d.add(eb);
-      d.add(this.add.text(W / 2 + 140, py - 30, max ? 'MAX' : `강화\nG ${enhanceCost(it)}`, { fontFamily: DISPLAY, fontSize: '20px', color: '#1d1a24', align: 'center' }).setOrigin(0.5));
+      d.add(this.add.text(W / 2 + 140, py - 30, max ? 'MAX' : `강화\nG ${kfmt(enhanceCost(it))}`, { fontFamily: DISPLAY, fontSize: '20px', color: '#1d1a24', align: 'center' }).setOrigin(0.5));
       eb.on('pointerup', () => {
         const r = enhance(it);
         if (r === 'ok') { sfx.boom(); this.cameras.main.flash(120, 255, 230, 160); this.toast('강화 성공!', '#ffd23a'); }
@@ -403,7 +439,7 @@ export class Gear extends Phaser.Scene {
       sb.on('pointerup', () => { if (!eq) { equip(it); sfx.punch(0.8); this.draw(); } });
       const xb = this.add.rectangle(W / 2 + 260, py + 4, 90, 118, eq ? 0x3a3f50 : 0xc2453c).setStrokeStyle(3, 0x1d1a24).setInteractive({ useHandCursor: true });
       d.add(xb);
-      d.add(this.add.text(W / 2 + 260, py + 4, eq ? '판매\n불가' : `판매\nG ${sellPrice(it)}`, { fontFamily: DISPLAY, fontSize: '20px', color: eq ? '#aab2bf' : '#ffffff', align: 'center' }).setOrigin(0.5));
+      d.add(this.add.text(W / 2 + 260, py + 4, eq ? '판매\n불가' : `판매\nG ${kfmt(sellPrice(it))}`, { fontFamily: DISPLAY, fontSize: '20px', color: eq ? '#aab2bf' : '#ffffff', align: 'center' }).setOrigin(0.5));
       xb.on('pointerup', () => { if (sell(it)) { sfx.punch(0.6); this.sel = equipped(it.slot); this.draw(); } });
       // 합성 (같은 부위·같은 직급 3개)
       const n = mates(it).length, ok = n >= 3;
@@ -484,7 +520,7 @@ export class Pets extends Phaser.Scene {
     this.add.text(W / 2, top, '펫', { fontFamily: DISPLAY, fontSize: '68px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5);
     const goldT = this.add.text(W / 2, top + 76, '', { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5);
     const rows: (() => void)[] = [];
-    const refresh = () => { goldT.setText(`보유 골드  G ${save.gold}`); rows.forEach((f) => f()); };
+    const refresh = () => { goldT.setText(`보유 골드  G ${kfmt(save.gold)}`); rows.forEach((f) => f()); };
     PETS.forEach((pt, i) => {
       const y = top + 260 + i * 260;
       const c = this.add.container(W / 2, y);
@@ -531,7 +567,7 @@ export class Cos extends Phaser.Scene {
     this.add.text(W / 2, top, '코스튬', { fontFamily: DISPLAY, fontSize: '68px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5);
     const goldT = this.add.text(W / 2, top + 76, '', { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5);
     const rows: (() => void)[] = [];
-    const refresh = () => { goldT.setText(`보유 골드  G ${save.gold}`); rows.forEach((f) => f()); };
+    const refresh = () => { goldT.setText(`보유 골드  G ${kfmt(save.gold)}`); rows.forEach((f) => f()); };
     COSTUMES.forEach((co, i) => {
       const y = top + 300 + i * 330;
       const c = this.add.container(W / 2, y);
@@ -605,5 +641,83 @@ export class Dungeon extends Phaser.Scene {
     });
     const back = this.add.text(W / 2, H - 70, '타이틀로', { fontFamily: BODY, fontSize: '28px', fontStyle: '700', color: '#aab2bf' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
     back.on('pointerup', () => this.scene.start('title'));
+  }
+}
+
+// 일일 미션 + 7일 출석
+export class Missions extends Phaser.Scene {
+  constructor() { super('missions'); }
+  create() {
+    music.play('menu');
+    baseCam(this);
+    addBg(this);
+    this.add.rectangle(W / 2, H / 2, W, H, 0x0d1020, 0.9);
+    this.draw();
+    button(this, W / 2, H - 112, '출발하기', () => this.scene.start('game', { mode: 'normal' })).setScale(0.8);
+    const back = this.add.text(W / 2, H - 34, '타이틀로', { fontFamily: BODY, fontSize: '26px', fontStyle: '700', color: '#aab2bf' }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    back.on('pointerup', () => this.scene.start('title'));
+  }
+  dyn?: Phaser.GameObjects.Container;
+  reward(gold: number, boxes: number) {
+    save.gold += gold;
+    const got: Item[] = [];
+    for (let i = 0; i < boxes; i++) { const it = openBox(true); if (it) got.push(it); }
+    persist();
+    sfx.boom(); this.cameras.main.flash(160, 255, 220, 120);
+    const best = got.sort((a, b) => tier(b) - tier(a))[0];
+    const msg = [gold ? `G ${kfmt(gold)}` : '', boxes ? `상자 ${boxes}개${best ? ` (최고 ${rarName(best)}급)` : ''}` : ''].filter(Boolean).join(' + ');
+    const t = this.add.text(W / 2, H / 2, `받았다!\n${msg}`, { fontFamily: DISPLAY, fontSize: '46px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 10, align: 'center' }).setOrigin(0.5).setDepth(50).setScale(0.4);
+    this.tweens.add({ targets: t, scale: 1, duration: 180, ease: 'Back.out' });
+    this.tweens.add({ targets: t, alpha: 0, y: t.y - 60, delay: 1100, duration: 300, onComplete: () => t.destroy() });
+    this.draw();
+  }
+  draw() {
+    this.dyn?.destroy();
+    const d = (this.dyn = this.add.container(0, 0));
+    const top = Math.max(90, (H - 1280) / 2 + 80);
+    d.add(this.add.text(W / 2, top, '오늘의 업무', { fontFamily: DISPLAY, fontSize: '64px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5));
+    d.add(this.add.text(W / 2, top + 62, `보유 골드  G ${kfmt(save.gold)}`, { fontFamily: DISPLAY, fontSize: '32px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5));
+    // 출석 7칸
+    const dy = daily(), ay = top + 150, mg = missionGold();
+    d.add(this.add.text(54, ay, `출근 도장 · ${dy.attendN % 7 + (canAttend() ? 1 : 0)}일째`, { fontFamily: DISPLAY, fontSize: '30px', color: '#ffffff' }).setOrigin(0, 0.5));
+    ATTEND.forEach((r, i) => {
+      const x = 74 + i * 96, y = ay + 90;
+      const done = i < dy.attendN % 7 || (!canAttend() && i === (dy.attendN - 1) % 7);
+      const now = canAttend() && i === dy.attendN % 7;
+      const g = this.add.graphics();
+      g.fillStyle(done ? 0x2a3a2a : now ? 0x3a2f12 : 0x1c2030, 1).fillRoundedRect(x - 42, y - 50, 84, 100, 14);
+      g.lineStyle(now ? 5 : 3, now ? 0xffd23a : done ? 0x2fb24a : 0x3a3f50, 1).strokeRoundedRect(x - 42, y - 50, 84, 100, 14);
+      d.add(g);
+      d.add(this.add.text(x, y - 32, `${i + 1}일`, { fontFamily: DISPLAY, fontSize: '20px', color: '#aab2bf' }).setOrigin(0.5));
+      d.add(this.add.text(x, y + 6, r.box ? `상자\n×${r.box}` : `G\n${kfmt(r.gold * mg)}`, { fontFamily: DISPLAY, fontSize: '19px', color: r.box ? '#c9a3ff' : '#ffe08a', align: 'center' }).setOrigin(0.5));
+      if (done) d.add(this.add.text(x, y + 6, '✔', { fontFamily: DISPLAY, fontSize: '54px', color: '#2fb24a' }).setOrigin(0.5).setAlpha(0.85));
+      if (now) {
+        const z = this.add.zone(x, y, 84, 100).setInteractive({ useHandCursor: true });
+        z.on('pointerup', () => { const rr = attend(); if (rr) this.reward(0, rr.box); });
+        d.add(z);
+        const pulse = this.add.rectangle(x, y, 84, 100).setStrokeStyle(4, 0xffffff);
+        d.add(pulse); this.tweens.add({ targets: pulse, alpha: 0, scale: 1.15, repeat: -1, duration: 700 });
+      }
+    });
+    // 미션 3개
+    const my = ay + 220;
+    d.add(this.add.text(54, my, '오늘의 미션', { fontFamily: DISPLAY, fontSize: '30px', color: '#ffffff' }).setOrigin(0, 0.5));
+    MISSIONS.forEach((m, i) => {
+      const y = my + 80 + i * 120, cur = Math.min(dy[m.key], m.need), ok = cur >= m.need, claimed = dy.claimed[i];
+      const g = this.add.graphics();
+      g.fillStyle(0x1c2030, 1).fillRoundedRect(40, y - 50, W - 80, 100, 18);
+      g.lineStyle(3, ok && !claimed ? 0xffd23a : 0x3a3f50, 1).strokeRoundedRect(40, y - 50, W - 80, 100, 18);
+      g.fillStyle(0x0b0d14, 1).fillRoundedRect(66, y + 14, 380, 16, 8);
+      g.fillStyle(ok ? 0x2fb24a : 0xff7a2c, 1).fillRoundedRect(66, y + 14, Math.max(8, (380 * cur) / m.need), 16, 8);
+      d.add(g);
+      d.add(this.add.text(66, y - 30, m.text(m.need), { fontFamily: DISPLAY, fontSize: '28px', color: '#ffffff' }));
+      d.add(this.add.text(456, y + 22, `${cur}/${m.need}`, { fontFamily: DISPLAY, fontSize: '20px', color: '#aab2bf' }).setOrigin(0, 0.5));
+      const gold = mg * (i + 1);
+      const bx = this.add.rectangle(W - 130, y, 150, 70, claimed ? 0x3a3f50 : ok ? 0xf5c542 : 0x2a2f3d).setStrokeStyle(3, 0x1d1a24).setInteractive({ useHandCursor: true });
+      d.add(bx);
+      d.add(this.add.text(W - 130, y, claimed ? '완료' : `G ${kfmt(gold)}${m.box ? `\n+상자 ${m.box}` : ''}`, { fontFamily: DISPLAY, fontSize: '20px', color: claimed ? '#8a93a3' : ok ? '#1d1a24' : '#8a93a3', align: 'center' }).setOrigin(0.5));
+      bx.on('pointerup', () => { if (!ok || claimed) { sfx.bonk(); return; } dy.claimed[i] = true; this.reward(gold, m.box); });
+    });
+    d.add(this.add.text(W / 2, my + 460, '미션과 출석은 매일 자정에 바뀝니다', { fontFamily: BODY, fontSize: '20px', fontStyle: '700', color: '#8a93a3' }).setOrigin(0.5));
   }
 }

@@ -4,7 +4,7 @@ import { stationAt } from './config';
 import { W, H, FLOOR } from './bg';
 import { DISPLAY, Game } from './game';
 import { FAMS, type Fam, type Levels } from './augment';
-import { hk, xpState, xpNeed, save } from './meta';
+import { hk, xpState, xpNeed, save, kfmt } from './meta';
 
 const BODY = '"Noto Sans KR", "Apple SD Gothic Neo", sans-serif';
 
@@ -127,7 +127,7 @@ export class UI extends Phaser.Scene {
 
   onHud(h: { score: number; gold: number; combo: number; squeeze: number; special: number; station: number; riding: boolean; whirl: boolean }) {
     this.targetScore = h.score;
-    if (h.gold !== this.goldN) { this.goldN = h.gold; this.goldT.setText(String(h.gold)).setScale(1.25); this.tweens.add({ targets: this.goldT, scale: 1, duration: 120 }); }
+    if (h.gold !== this.goldN) { this.goldN = h.gold; this.goldT.setText(kfmt(h.gold)).setScale(1.25); this.tweens.add({ targets: this.goldT, scale: 1, duration: 120 }); }
     if (h.combo !== this.comboN) {
       this.comboN = h.combo;
       this.combo.setText(h.combo > 1 ? `${h.combo} 콤보` : '');
@@ -176,7 +176,7 @@ export class UI extends Phaser.Scene {
     // 점수는 굴러가듯 올라간다
     if (this.shownScore !== this.targetScore) {
       this.shownScore += Math.ceil((this.targetScore - this.shownScore) * 0.25);
-      this.score.setText(String(this.shownScore));
+      this.score.setText(kfmt(this.shownScore));
     }
   }
 

@@ -2,7 +2,7 @@
 export type UpKey = 'power' | 'crit' | 'critDmg' | 'bigCrit' | 'splash' | 'greed' | 'grit';
 // 능력치 공식: 한 곳에서 관리 (밸런스는 여기만 고치면 된다). 10레벨을 다 올려도 '조금 더 세다' 수준
 export const STAT = {
-  powerDmg: (l: number) => 1 + l * 0.06, // 공격력 Lv당 +6% (최대 30레벨 = 2.8배)
+  powerDmg: (l: number) => (l <= 30 ? 1 + l * 0.06 : 2.8 * Math.pow(1.035, l - 30)), // 30레벨까지 +6%씩, 그 뒤로는 끝없이 3.5%씩 곱으로
   knock: (l: number) => 1 + Math.min(10, l) * 0.03, // 날리는 힘 최대 +30%
   crit: (l: number) => 0.03 + l * 0.025, // 크리티컬 확률 최대 28%
   critDmg: (l: number) => 2 + l * 0.1, // 크리티컬 배율 2배 → 최대 4배
@@ -12,10 +12,18 @@ export const STAT = {
   grit: (l: number) => 1 - l * 0.03, // 압박 최대 -30%
 };
 const pct = (v: number) => Math.round(v * 100);
+// 큰 숫자는 한국식: 만 · 억 · 조 · 경 · 해
+export function kfmt(n: number): string {
+  n = Math.floor(n);
+  if (n < 1e4) return n.toLocaleString();
+  const U: [number, string][] = [[1e20, '해'], [1e16, '경'], [1e12, '조'], [1e8, '억'], [1e4, '만']];
+  for (const [v, u] of U) if (n >= v) { const x = n / v; return (x < 10 ? x.toFixed(2) : x < 100 ? x.toFixed(1) : Math.floor(x).toLocaleString()).replace(/\.?0+$/, '') + u; }
+  return String(n);
+}
 export const UPS: Record<UpKey, { name: string; icon: string; color: number; max: number; base: number; grow?: number; desc: (l: number) => string }> = {
-  power: { name: '공격력', icon: 'spark_01', color: 0xff5a3c, max: 30, base: 30, grow: 1.22, desc: (l) => `공격력 ${Math.round(10 * STAT.powerDmg(l))} (+${pct(STAT.powerDmg(l) - 1)}%)` },
+  power: { name: '공격력', icon: 'spark_01', color: 0xff5a3c, max: Infinity, base: 30, grow: 1.17, desc: (l) => `공격력 ${kfmt(10 * STAT.powerDmg(l))} (+${kfmt(pct(STAT.powerDmg(l) - 1))}%)` },
   crit: { name: '크리티컬', icon: 'star_07', color: 0xffd23a, max: 10, base: 40, desc: (l) => `크리티컬 확률 ${(STAT.crit(l) * 100).toFixed(1).replace('.0', '')}%` },
-  critDmg: { name: '크리 데미지', icon: 'star_04', color: 0xff3b2f, max: 20, base: 50, grow: 1.3, desc: (l) => `크리티컬 피해 ${STAT.critDmg(l).toFixed(1)}배` },
+  critDmg: { name: '크리 데미지', icon: 'star_04', color: 0xff3b2f, max: Infinity, base: 50, grow: 1.2, desc: (l) => `크리티컬 피해 ${STAT.critDmg(l).toFixed(1)}배` },
   bigCrit: { name: '빅 크리', icon: 'star_08', color: 0xff6ad5, max: 20, base: 120, grow: 1.35, desc: (l) => `크리 중 ${pct(STAT.bigCrit(l))}%는 3배 더` },
   splash: { name: '스플래시', icon: 'circle_02', color: 0xff9a3c, max: 10, base: 50, desc: (l) => `주변 ${STAT.splash(l)}px 같이 날림` },
   greed: { name: '골드 획득', icon: 'flare_01', color: 0xf5c542, max: 10, base: 35, desc: (l) => `골드 +${pct(STAT.greed(l) - 1)}%` },
@@ -138,3 +146,53 @@ function ds() {
 }
 export const dunLeft = (m: 'gold' | 'boss') => DUN_PER_DAY - ds()[m];
 export function useDun(m: 'gold' | 'boss') { if (dunLeft(m) <= 0) return false; ds()[m]++; persist(); return true; }
+
+// ── 방치 보상: 게임을 꺼 둔 동안에도 골드가 쌓인다 (최대 8시간)
+export const OFFLINE_CAP_MIN = 480;
+export const offlineRate = () => 3 * (1 + bestPassed() * 0.15) * Math.pow(1.06, bestPassed()) * lvGold(); // 분당 골드
+export function offlinePending(): { min: number; gold: number } {
+  const s = save as any;
+  if (!s.seen) { s.seen = Date.now(); persist(); return { min: 0, gold: 0 }; }
+  const min = Math.min(OFFLINE_CAP_MIN, Math.floor((Date.now() - s.seen) / 60000));
+  return { min, gold: Math.floor(min * offlineRate()) };
+}
+export function claimOffline(mul = 1) {
+  const p = offlinePending();
+  save.gold += p.gold * mul;
+  (save as any).seen = Date.now();
+  persist();
+  return p.gold * mul;
+}
+export function touchSeen() { (save as any).seen = Date.now(); persist(); }
+
+// ── 일일 미션 + 출석 (날짜가 바뀌면 초기화)
+export type Daily = { day: string; kills: number; stations: number; whirls: number; claimed: boolean[]; attendN: number; attendDay: string };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+export function daily(): Daily {
+  const s = save as any;
+  const t = today();
+  if (!s.daily) s.daily = { day: t, kills: 0, stations: 0, whirls: 0, claimed: [false, false, false], attendN: 0, attendDay: '' };
+  if (s.daily.day !== t) Object.assign(s.daily, { day: t, kills: 0, stations: 0, whirls: 0, claimed: [false, false, false] });
+  return s.daily;
+}
+export const MISSIONS: { key: 'kills' | 'stations' | 'whirls'; text: (n: number) => string; need: number; box: number }[] = [
+  { key: 'kills', text: (n) => `승객 ${n}명 날리기`, need: 150, box: 0 },
+  { key: 'stations', text: (n) => `역 ${n}개 통과하기 (누적)`, need: 8, box: 1 },
+  { key: 'whirls', text: (n) => `회오리 펀치 ${n}번 쓰기`, need: 5, box: 2 },
+];
+export const missionGold = () => Math.round(400 * (1 + bestPassed() * 0.2) * Math.pow(1.05, bestPassed()));
+export function track(key: 'kills' | 'stations' | 'whirls', n = 1) { daily()[key] += n; }
+export const ATTEND = [
+  { gold: 1, box: 0 }, { gold: 0, box: 1 }, { gold: 2, box: 0 }, { gold: 0, box: 2 }, { gold: 3, box: 0 }, { gold: 0, box: 3 }, { gold: 5, box: 5 },
+];
+export const canAttend = () => daily().attendDay !== today();
+export function attend() {
+  const d = daily();
+  if (d.attendDay === today()) return null;
+  const r = ATTEND[d.attendN % 7];
+  d.attendN++; d.attendDay = today();
+  save.gold += r.gold * missionGold();
+  persist();
+  return r;
+}
+export const missionsReady = () => { const d = daily(); return canAttend() || MISSIONS.some((m, i) => !d.claimed[i] && d[m.key] >= m.need); };

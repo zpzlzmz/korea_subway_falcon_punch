@@ -5,7 +5,7 @@ import { sfx } from './sfx';
 
 // 화면 전환: 지하철 문이 "닫혔다가" 다음 화면에서 "열린다".
 // 전체 화면끼리 scene.start 할 때만 끼어들고, 증강·UI 같은 겹치는 화면은 그대로 둔다.
-const FULL = new Set(['title', 'game', 'result', 'shop', 'chars', 'gear', 'pets', 'cos', 'dungeon']);
+const FULL = new Set(['title', 'game', 'result', 'shop', 'chars', 'gear', 'pets', 'cos', 'dungeon', 'missions']);
 const CLOSE = 170, HOLD = 60, OPEN = 230;
 
 export class Trans extends Phaser.Scene {
