@@ -1,12 +1,42 @@
 export type Station = { name: string; boss?: boolean; chief?: number; lap: number; n: number };
 // 2호선 순환: 끝이 없다. 바퀴를 돌수록 승객이 빨라지고 많아지며 보스가 단단해진다
 // b: 보스역, k: 킥라니 출몰역
-const LOOP: [string, ('b' | 'k')?][] = [
+type Stop = [string, ('b' | 'k')?];
+const L2: Stop[] = [
   ['신림'], ['봉천'], ['서울대입구', 'k'], ['사당', 'b'], ['방배'], ['서초', 'k'], ['교대'], ['강남', 'b'],
   ['역삼'], ['선릉', 'k'], ['삼성'], ['잠실', 'b'], ['건대입구'], ['성수', 'k'], ['왕십리', 'b'],
   ['을지로입구'], ['시청', 'k'], ['신촌'], ['홍대입구', 'b'], ['합정'], ['영등포구청', 'k'], ['신도림', 'b'], ['구로디지털단지'],
 ];
-export const LOOP_LEN = LOOP.length;
+const L9: Stop[] = [
+  ['개화'], ['김포공항'], ['마곡나루'], ['가양', 'k'], ['염창'], ['당산'], ['여의도', 'b'], ['노량진'], ['동작', 'k'],
+  ['고속터미널', 'b'], ['신논현'], ['선정릉', 'k'], ['봉은사'], ['종합운동장', 'b'], ['석촌', 'k'], ['올림픽공원', 'b'], ['중앙보훈병원'],
+];
+const L1: Stop[] = [
+  ['수원'], ['금정', 'k'], ['안양'], ['구로', 'b'], ['신도림'], ['영등포', 'k'], ['노량진'], ['용산', 'b'], ['서울역'],
+  ['시청', 'k'], ['종각'], ['종로3가'], ['동대문', 'b'], ['청량리'], ['회기', 'k'], ['창동'], ['의정부', 'b'], ['소요산'],
+];
+const SB: Stop[] = [
+  ['광교'], ['광교중앙'], ['수지구청', 'k'], ['동천'], ['미금'], ['정자', 'b'], ['판교'], ['청계산입구', 'k'],
+  ['양재시민의숲'], ['양재', 'b'], ['강남'], ['신논현', 'k'], ['논현'], ['신사', 'b'],
+];
+// 노선: 2호선을 많이 갈수록 다른 노선이 열린다. 노선마다 규칙과 보상이 다르다
+export type LineId = 'l2' | 'l9' | 'l1' | 'sb';
+export type Line = { id: LineId; name: string; short: string; color: number; css: string; rule: string; unlock: number; stops: Stop[]; gold: number; hp: number; ride: number; spawn: number; event: number; bossHp: number; speed: number };
+export const LINES: Line[] = [
+  { id: 'l2', name: '2호선', short: '2', color: 0x2fb24a, css: '#2fb24a', rule: '끝없는 순환 · 기본 노선', unlock: 0, stops: L2, gold: 1, hp: 1, ride: 1, spawn: 1, event: 0, bossHp: 1, speed: 1 },
+  { id: 'l9', name: '9호선 급행', short: '9', color: 0xbda55d, css: '#bda55d', rule: '역 간격이 짧고 사람이 몰린다 · 골드 1.4배', unlock: 8, stops: L9, gold: 1.4, hp: 1, ride: 0.7, spawn: 1.3, event: 0, bossHp: 1, speed: 1.05 },
+  { id: 'l1', name: '1호선', short: '1', color: 0x2a5caa, css: '#4a7ccf', rule: '돌발 상황이 잦고 보스가 단단하다 · 골드 1.5배', unlock: 12, stops: L1, gold: 1.5, hp: 1.1, ride: 1, spawn: 1, event: 0.3, bossHp: 1.4, speed: 1 },
+  { id: 'sb', name: '신분당선', short: 'S', color: 0xd4003b, css: '#e0335f', rule: '비싼 요금만큼 승객도 독하다 · 골드 2배', unlock: 16, stops: SB, gold: 2, hp: 1.6, ride: 1, spawn: 1, event: 0.1, bossHp: 1.3, speed: 1.12 },
+];
+let LOOP: Stop[] = L2;
+export let LINE: Line = LINES[0];
+export let LOOP_LEN = LOOP.length;
+let BOSSES_PER_LAP = LOOP.filter((s) => s[1] === 'b').length;
+export function setLine(id: string) {
+  LINE = LINES.find((l) => l.id === id) ?? LINES[0];
+  LOOP = LINE.stops; LOOP_LEN = LOOP.length;
+  BOSSES_PER_LAP = LOOP.filter((s) => s[1] === 'b').length;
+}
 // 구간마다 새 빌런이 섞여 나온다 (한 바퀴 돌고 나면 전부)
 // hp: 체력 배율, sp: 속도 배율
 export const MOBS: { hp: number; sp: number }[] = [
@@ -29,7 +59,6 @@ export function mobPool(n: number): { pool: number[]; featured: number[] } {
 }
 // 보스 순서: 배불뚝이 → 대왕 아주머니 → 헬창 → 붐박스 댄서 → 돌진남 → …
 export const BOSS_ROT = [0, 1, 3, 4, 5];
-const BOSSES_PER_LAP = LOOP.filter((s) => s[1] === 'b').length;
 export function stationAt(n: number): Station {
   const i = n % LOOP.length, lap = Math.floor(n / LOOP.length);
   const [name, t] = LOOP[i];

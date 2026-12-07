@@ -5,7 +5,7 @@ import { DISPLAY } from './game';
 import { unlockAudio, sfx, calm, toggleCalm } from './sfx';
 import { music } from './music';
 import { ACHS, achMul, achDone, achClaimed, achReady, claimAch, life, MOB_INFO, BOSS_INFO, codexSeen } from './achieve';
-import { C } from './config';
+import { C, LINES, LINE, setLine } from './config';
 import { RAR, SLOT_NAME, MAX_LV, BOX_COST, items, equipped, isEquipped, openBox, openBoxes, equip, sell, sellPrice, enhance, enhanceCost, enhanceRate, statText, itemName, rarName, rarColor, tier, mates, merge, mergeAll, type Item, type Slot } from './gear';
 import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, xpState, CHARS, buyChar, selectChar, PETS, ownsPet, curPet, petTap, dunLeft, useDun, DUN_PER_DAY, COSTUMES, ownsCostume, wearing, costumeTap, CHARS as CH2, kfmt, persist, daily, MISSIONS, ATTEND, attend, canAttend, missionGold, missionsReady, modeBest, HARD_UNLOCK, offlinePending, claimOffline, touchSeen, OFFLINE_CAP_MIN, type UpKey } from './meta';
 
@@ -86,17 +86,21 @@ export class Title extends Phaser.Scene {
     });
 
     // 타이틀: 2호선 역 표지판 느낌의 작은 띠 + 두 줄 큰 제목
+    setLine((save as any).line ?? 'l2');
     const tag = this.add.container(W / 2, 120).setAngle(-4);
-    tag.add(this.add.rectangle(0, 0, 300, 64, 0x2fb24a).setStrokeStyle(5, 0x1d1a24));
+    tag.add(this.add.rectangle(0, 0, 300, 64, LINE.color).setStrokeStyle(5, 0x1d1a24));
     tag.add(this.add.circle(-112, 0, 22, 0xffffff).setStrokeStyle(4, 0x1d1a24));
-    tag.add(this.add.text(-112, 1, '2', { fontFamily: DISPLAY, fontSize: '30px', color: '#2fb24a' }).setOrigin(0.5));
+    tag.add(this.add.text(-112, 1, LINE.short, { fontFamily: DISPLAY, fontSize: '30px', color: LINE.css }).setOrigin(0.5));
     tag.add(this.add.text(18, 1, '지하철', { fontFamily: DISPLAY, fontSize: '40px', color: '#ffffff' }).setOrigin(0.5));
     const t1 = this.add.text(W / 2, 222, '오늘도 무사히', { fontFamily: DISPLAY, fontSize: '96px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 16 }).setOrigin(0.5).setAngle(-4);
     const t2 = this.add.text(W / 2 + 10, 338, '내릴 수 있을까', { fontFamily: DISPLAY, fontSize: '96px', color: '#ff6b2c', stroke: '#1d1a24', strokeThickness: 16 }).setOrigin(0.5).setAngle(-4);
     // 제목은 크게 떨어지듯 쾅쾅 찍힌다
     [tag, t1, t2].forEach((o, i) => { o.setScale(3).setAlpha(0); this.tweens.add({ targets: o, scale: 1, alpha: 1, delay: 80 + i * 150, duration: 200, ease: 'Quad.in', onComplete: () => { this.cameras.main.shake(90, 0.006 + i * 0.002); sfx.bonk(); } }); });
     if (save.records.length) this.add.text(W / 2, 506, `최고 기록  ${kfmt(save.records[0].score)}점 · ${bestPassed()}역`, { fontFamily: DISPLAY, fontSize: '30px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(0.5);
-    this.add.text(W / 2, 440, '2호선 순환, 몇 역까지 버틸 수 있을까', { fontFamily: BODY, fontSize: '28px', fontStyle: '900', color: '#ffffff', backgroundColor: '#101425d9', padding: { x: 22, y: 10 } }).setOrigin(0.5);
+    const lineNew = LINES.some((l) => l.id !== 'l2' && bestPassed() >= l.unlock && !((save as any).seenLines ?? []).includes(l.id));
+    const lp = this.add.text(W / 2, 440, `${LINE.name} · 노선 바꾸기 ▸`, { fontFamily: BODY, fontSize: '28px', fontStyle: '900', color: '#ffffff', backgroundColor: '#101425d9', padding: { x: 22, y: 10 } }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    lp.on('pointerup', () => { sfx.open(); this.linePopup(); });
+    if (lineNew) { const dot = this.add.circle(lp.x + lp.width / 2 - 6, lp.y - lp.height / 2 + 4, 12, 0xff3b2f).setStrokeStyle(3, 0xffffff); this.tweens.add({ targets: dot, scale: 1.3, yoyo: true, repeat: -1, duration: 400 }); }
     button(this, W / 2, H - 210, '탭해서 탑승', () => this.scene.start('game', { mode: 'normal' }));
     // 아래 메뉴 4칸
     ([['캐릭터', 'chars', 0x7a4fd6], ['장비', 'gear', 0xc2453c], ['강화', 'shop', 0x2f6fd6], ['모드', 'dungeon', 0x1d8f6a], ['미션', 'missions', 0xd68a1d], ['업적', 'codex', 0x8a5a2b]] as const).forEach(([label, key, col], i) => {
@@ -112,6 +116,36 @@ export class Title extends Phaser.Scene {
     else touchSeen();
     const gt = this.add.text(W - 24, 24, `Lv ${xpState().lv}   G ${kfmt(save.gold)}`, { fontFamily: DISPLAY, fontSize: '36px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 7 }).setOrigin(1, 0);
     gt.setDepth(10);
+  }
+
+  linePopup() {
+    const s = save as any;
+    s.seenLines = LINES.filter((l) => bestPassed() >= l.unlock).map((l) => l.id); persist();
+    const objs: Phaser.GameObjects.GameObject[] = [];
+    const close = () => objs.forEach((o) => o.destroy());
+    const dim = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.7).setDepth(100).setInteractive();
+    dim.on('pointerup', close); objs.push(dim);
+    const ch = 150, gap = 16, total = LINES.length * (ch + gap) + 110, top = H / 2 - total / 2;
+    objs.push(this.add.text(W / 2, top + 30, '노선 선택', { fontFamily: DISPLAY, fontSize: '54px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 9 }).setOrigin(0.5).setDepth(101));
+    LINES.forEach((l, i) => {
+      const y = top + 110 + i * (ch + gap) + ch / 2, open = bestPassed() >= l.unlock, on = l.id === LINE.id;
+      const g = this.add.graphics().setDepth(101);
+      g.fillStyle(on ? 0x262b3e : 0x1c2030, 1).fillRoundedRect(40, y - ch / 2, W - 80, ch, 20);
+      g.lineStyle(on ? 6 : 3, open ? l.color : 0x3a3f50, 1).strokeRoundedRect(40, y - ch / 2, W - 80, ch, 20);
+      g.fillStyle(open ? l.color : 0x3a3f50, 1).fillCircle(110, y, 40);
+      objs.push(g);
+      objs.push(this.add.text(110, y, l.short, { fontFamily: DISPLAY, fontSize: '40px', color: '#ffffff' }).setOrigin(0.5).setDepth(102));
+      objs.push(this.add.text(172, y - 44, l.name + (on ? '  (선택됨)' : ''), { fontFamily: DISPLAY, fontSize: '34px', color: open ? '#ffffff' : '#7d8596' }).setDepth(102));
+      objs.push(this.add.text(172, y + 2, open ? l.rule : `최고 기록 ${l.unlock}역을 넘기면 열립니다`, { fontFamily: BODY, fontSize: '21px', fontStyle: '700', color: '#cfd5df', wordWrap: { width: W - 260, useAdvancedWrap: true } }).setDepth(102));
+      objs.push(this.add.text(172, y + 34, `${l.stops[0][0]} → ${l.stops[l.stops.length - 1][0]} · ${l.stops.length}개 역 · 보스 ${l.stops.filter((x) => x[1] === 'b').length}`, { fontFamily: BODY, fontSize: '18px', fontStyle: '700', color: '#8a93a3' }).setDepth(102));
+      const z = this.add.zone(W / 2, y, W - 80, ch).setDepth(103).setInteractive({ useHandCursor: true });
+      z.on('pointerup', () => {
+        if (!open) { sfx.error(); return; }
+        s.line = l.id; persist(); sfx.select();
+        this.scene.restart();
+      });
+      objs.push(z);
+    });
   }
 
   offlinePopup(min: number, gold: number) {

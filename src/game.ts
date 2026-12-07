@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { RES, baseCam } from './res';
-import { C, stationAt, bossIndex, diffAt, LOOP_LEN, MOBS, mobPool, BOSS_ROT } from './config';
+import { C, stationAt, bossIndex, diffAt, LOOP_LEN, MOBS, mobPool, BOSS_ROT, LINE, setLine } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
 import { lifeAdd, lifeMax, lifeMob, lifeBoss, life } from './achieve';
 import { FAMS, INSTS, isInst, emptyLevels, type Card, type Levels } from './augment';
@@ -66,8 +66,8 @@ export class Game extends Phaser.Scene {
   runAtk = 1; shields = 0; evAtk = 1; evGold = 1; evSpecial = 1; evSqueeze = 1; evSpawn = 1; event = ''; dark: Phaser.GameObjects.RenderTexture | null = null; darkLight: Phaser.GameObjects.Image | null = null; tint: Phaser.GameObjects.Rectangle | null = null;
   // 콤보 보너스: 콤보 1당 +2%, 50콤보에서 최대 +100%
   get comboMul() { return 1 + Math.min(1, this.combo * 0.02); }
-  mobHp() { return 35 * Math.pow(1.2, this.station) * (this.mode === 'gold' ? 0.5 : this.mode === 'hard' ? 1.8 : 1); }
-  killGold() { return (1 + this.station * 0.15) * Math.pow(1.06, this.station) * (this.mode === "gold" ? 3 : this.mode === "hard" ? 2.5 : 1); } // 적 체력이 복리로 크니 보상도 복리로 (더 느리게)
+  mobHp() { return 35 * LINE.hp * Math.pow(1.2, this.station) * (this.mode === 'gold' ? 0.5 : this.mode === 'hard' ? 1.8 : 1); }
+  killGold() { return LINE.gold * (1 + this.station * 0.15) * Math.pow(1.06, this.station) * (this.mode === "gold" ? 3 : this.mode === "hard" ? 2.5 : 1); } // 적 체력이 복리로 크니 보상도 복리로 (더 느리게)
   xpF = 0;
   gainXp(n: number) {
     this.xpF += n;
@@ -146,10 +146,11 @@ export class Game extends Phaser.Scene {
   rushT = 0;
   init(d?: { mode?: Mode }) {
     this.mode = d?.mode ?? 'normal';
+    setLine((save as any).line ?? 'l2');
     this.modeT = { boss: 90, gold: 45, time: 60 }[this.mode as 'boss'] ?? Infinity; this.modeEnd = performance.now() + this.modeT * 1000; this.rushKills = 0; this.rushT = 1.2; this.kills0 = life().kills;
     Object.assign(this, {
       pax: [], heroPose: 'idle', punchAlt: false, idleTex: '', squeezeRate: 0, heroPoseT: 0, heroDir: 1, heroLunge: 0, heroX: W / 2, heroY: FLOOR, heroReturnT: 0, lv: emptyLevels(), reflexT: 0, gold: 0, goldF: 0, xpF: 0, petT: 1, petBusy: false, hitstop: 0, slow: 1, slowT: 0, time_: 0,
-      station: 0, phase: 'ride', phaseT: C.rideSeconds, toBoard: 0, spawnT: 0.8, doorOpen: 0,
+      station: 0, phase: 'ride', phaseT: C.rideSeconds * LINE.ride, toBoard: 0, spawnT: 0.8, doorOpen: 0,
       pressing: false, holdT: 0, charge: 0, pressHit: false, chargeTick: 0, whirlT: 0, whirlPhase: 'none', ghostT: 0, whooshT: 0,
       score: 0, combo: 0, comboT: 0, squeeze: 0, special: 0, stats: { hits: 0, misses: 0, maxCombo: 0, bestMulti: 0 }, over: false,
       arcs: [], papers: [], whirlPower: 0, whirlCaught: 0, winLayers: [], streaks: [], doors: [], doorLights: [], straps: [], windowsShowing: 'ride',
@@ -258,8 +259,8 @@ export class Game extends Phaser.Scene {
         c.add(this.add.rectangle(0, WIN.h - 56, WIN.w, 56, boss ? 0xd7a597 : 0xcfc8b0).setOrigin(0));
         if (wi === 0) {
           const sign = this.add.container(WIN.w / 2, 46);
-          sign.add(this.add.rectangle(0, 0, 200, 46, 0xffffff).setStrokeStyle(4, 0x2fb24a));
-          sign.add(this.add.circle(-76, 0, 16, 0x2fb24a));
+          sign.add(this.add.rectangle(0, 0, 200, 46, 0xffffff).setStrokeStyle(4, LINE.color));
+          sign.add(this.add.circle(-76, 0, 16, LINE.color));
           sign.add(this.add.text(-76, 1, '2', { fontFamily: DISPLAY, fontSize: '20px', color: '#fff' }).setOrigin(0.5));
           sign.add(this.add.text(14, 1, st.name, { fontFamily: DISPLAY, fontSize: '26px', color: '#222' }).setOrigin(0.5));
           c.add(sign);
@@ -939,7 +940,7 @@ export class Game extends Phaser.Scene {
     const depth = Math.random();
     const base = lerp(0.86, 1.14, depth) * K;
     const prog = Math.min(1, this.station / 7);
-    const speed = lerp(C.walkSpeed[0], C.walkSpeed[1], prog) * rand(0.8, 1.2) * (boss ? C.bossSpeedBoost : 1) * Math.min(1.5, diffAt(this.station));
+    const speed = LINE.speed * lerp(C.walkSpeed[0], C.walkSpeed[1], prog) * rand(0.8, 1.2) * (boss ? C.bossSpeedBoost : 1) * Math.min(1.5, diffAt(this.station));
     // 이번 구간의 새 빌런이 절반 정도 나온다
     const { pool, featured } = mobPool(this.station);
     const mi = featured.length && Math.random() < 0.5 ? featured[Math.floor(Math.random() * featured.length)] : pool[Math.floor(Math.random() * pool.length)];
@@ -963,7 +964,7 @@ export class Game extends Phaser.Scene {
     const facing: 1 | -1 = fromLeft ? 1 : -1;
     const tk = `b${n}`;
     const img = this.add.image(x, y, `${tk}_walkA`).setScale(P_SCALE * base * facing, P_SCALE * base);
-    const hp = this.mobHp() * cfg.hp * (n === 2 ? 1 : 1 + 0.15 * Math.floor(bossIndex(this.station) / 2)) * (1 + 0.5 * this.rushKills);
+    const hp = this.mobHp() * LINE.bossHp * cfg.hp * (n === 2 ? 1 : 1 + 0.15 * Math.floor(bossIndex(this.station) / 2)) * (1 + 0.5 * this.rushKills);
     this.pax.push({ img, tk, chief: n, hp, maxHp: hp, stun: 0, x, y, vx: fromLeft ? cfg.speed : -cfg.speed, vy: 0, rot: 0, vrot: 0, base, state: 'walk', facing, pressing: false, t: 0, bounced: false, seed: Math.random() * 10, oa: 0, orr: 0, oh: 0, ohMax: 0 });
     this.game.events.emit('chief', cfg.name, n);
     this.cameras.main.shake(300, 0.008);
@@ -1149,7 +1150,7 @@ export class Game extends Phaser.Scene {
         // 무리 지어 탄다: 역이 갈수록 한 번에 여러 명
         const n = 1 + (Math.random() < Math.min(0.6, this.station * 0.06) ? 1 : 0) + (Math.random() < Math.min(0.3, this.station * 0.02) ? 1 : 0);
         for (let i = 0; i < n; i++) this.spawn(false);
-        this.spawnT = (C.rideSpawnGap * rand(0.7, 1.3) * n) / diffAt(this.station) / this.evSpawn;
+        this.spawnT = (C.rideSpawnGap * rand(0.7, 1.3) * n) / diffAt(this.station) / this.evSpawn / LINE.spawn;
       }
       if (this.phaseT <= 0) this.openDoors();
     } else {
@@ -1162,11 +1163,11 @@ export class Game extends Phaser.Scene {
       if (this.phaseT <= 0 && !this.chiefAlive()) {
         if (this.phase === 'final') return this.finish('arrived');
         music.play('game');
-        this.station++; track('stations'); lifeAdd('stations'); this.phase = 'ride'; this.phaseT = C.rideSeconds; this.spawnT = 1;
+        this.station++; track('stations'); lifeAdd('stations'); this.phase = 'ride'; this.phaseT = C.rideSeconds * LINE.ride; this.spawnT = 1;
         this.drawWindows('ride');
         this.game.events.emit('station', this.stationInfo(false));
         this.clearEvent();
-        if (this.station >= 2 && !stationAt(this.station).boss && this.routeMode && Math.random() < (this.mode === 'hard' ? 0.7 : 0.4)) this.time.delayedCall(1200, () => !this.over && this.startEvent());
+        if (this.station >= 2 && !stationAt(this.station).boss && this.routeMode && Math.random() < (this.mode === 'hard' ? 0.7 : 0.4) + LINE.event) this.time.delayedCall(1200, () => !this.over && this.startEvent());
         if (this.station % LOOP_LEN === 0) this.time.delayedCall(200, () => this.game.events.emit('bigtext', `${this.station / LOOP_LEN + 1}바퀴째!`, '승객이 더 거칠어집니다', '#ff7a2c'));
         // 증강은 2역마다: 12장이 한 바퀴(23역)에 걸쳐 나오게 해서 중반에 다 차버리지 않게
         if (this.station % 2 === 0) this.time.delayedCall(450, () => !this.over && this.routeMode && this.offerAugment());

@@ -1,3 +1,4 @@
+import { LINE } from './config';
 import Phaser from 'phaser';
 import { RES, baseCam } from './res';
 import { stationAt } from './config';
@@ -52,13 +53,13 @@ export class UI extends Phaser.Scene {
     this.dots = []; this.names = []; this.comboN = 0; this.lastMs = 0; this.goldN = 0; this.modeOn = false; this.shownScore = 0; this.targetScore = 0;
     // HUD 띠: 카메라가 줌/이동해도 게임 화면이 비치지 않게
     this.add.rectangle(0, 0, W, 244, 0x161922).setOrigin(0);
-    this.add.rectangle(0, 240, W, 4, 0x2fb24a).setOrigin(0);
+    this.add.rectangle(0, 240, W, 4, LINE.color).setOrigin(0);
     this.score = this.add.text(32, 22, '0', { fontFamily: DISPLAY, fontSize: '68px', color: '#ffffff' });
     this.comboDmg = this.add.text(W - 32, 80, '', { fontFamily: DISPLAY, fontSize: '22px', color: '#ff9a3c' }).setOrigin(1, 0);
     this.combo = this.add.text(W - 32, 34, '', { fontFamily: DISPLAY, fontSize: '44px', color: '#ffb02e', stroke: '#1d1a24', strokeThickness: 6 }).setOrigin(1, 0);
     // 노선도
     const y = 128, x0 = 56, x1 = W - 56;
-    this.add.rectangle((x0 + x1) / 2, y, x1 - x0, 6, 0x2fb24a);
+    this.add.rectangle((x0 + x1) / 2, y, x1 - x0, 6, LINE.color);
     // 순환선이라 끝이 없다: 지금 역 앞뒤 8칸만 보여준다
     this.winStart = -1;
     for (let i = 0; i < 8; i++) {
@@ -168,10 +169,10 @@ export class UI extends Phaser.Scene {
       const i = ws + j, s = stationAt(i);
       if (this.names[j].getData('n') !== i) {
         this.names[j].setData('n', i).setText(s.name.length > 4 ? s.name.slice(0, 3) + '..' : s.name);
-        d.setRadius(s.boss ? 11 : 8).setStrokeStyle(4, s.boss ? 0xff4d4d : 0x2fb24a);
+        d.setRadius(s.boss ? 11 : 8).setStrokeStyle(4, s.boss ? 0xff4d4d : LINE.color);
       }
       const done = i < h.station, cur = i === h.station;
-      d.setFillStyle(done ? 0x2fb24a : cur ? (s.boss ? 0xff4d4d : 0x2fb24a) : 0xffffff);
+      d.setFillStyle(done ? LINE.color : cur ? (s.boss ? 0xff4d4d : LINE.color) : 0xffffff);
       d.setScale(cur ? (h.riding ? 1.25 + 0.15 * Math.sin(this.time.now / 120) : 1.6) : 1);
       this.names[j].setColor(cur ? '#ffffff' : s.boss ? '#ff8a8a' : done ? '#6f7887' : '#aab2bf').setFontSize(cur ? '20px' : '18px');
     });
@@ -190,7 +191,7 @@ export class UI extends Phaser.Scene {
     const c = this.add.container(W / 2, 380);
     const text = s.open ? `${s.name}역` : `이번 역은 ${s.name}`;
     const sub = s.open ? '문이 열립니다' : s.boss ? '많은 승객이 탑승합니다' : s.final ? '내리실 역입니다' : '';
-    c.add(this.add.rectangle(0, 0, 560, sub ? 132 : 96, 0xffffff, 0.96).setStrokeStyle(5, s.boss ? 0xff4d4d : 0x2fb24a));
+    c.add(this.add.rectangle(0, 0, 560, sub ? 132 : 96, 0xffffff, 0.96).setStrokeStyle(5, s.boss ? 0xff4d4d : LINE.color));
     c.add(this.add.text(0, sub ? -20 : 0, text, { fontFamily: DISPLAY, fontSize: '50px', color: '#1d1a24' }).setOrigin(0.5));
     if (sub) c.add(this.add.text(0, 34, sub, { fontFamily: BODY, fontSize: '24px', fontStyle: '700', color: s.boss ? '#d6332c' : '#5b6470' }).setOrigin(0.5));
     c.setAlpha(0).setY(340);
