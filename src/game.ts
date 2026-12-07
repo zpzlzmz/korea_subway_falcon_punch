@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { RES, baseCam } from './res';
 import { C, stationAt, bossIndex, diffAt, LOOP_LEN, MOBS, mobPool, BOSS_ROT } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
+import { lifeAdd, lifeMax, lifeMob, lifeBoss } from './achieve';
 import { FAMS, INSTS, isInst, emptyLevels, type Card, type Levels } from './augment';
 import { gearAtk, gearArmor, gearCrit, gearGold, openBox, rarName, rarColor, itemName } from './gear';
 import { lvl, save, persist, STAT, addRecord, hk, curChar, addXp, lvAtk, lvGold, xpState, xpNeed, curPet, curCostume, bestPassed, type Mode, kfmt, track, touchSeen } from './meta';
@@ -81,7 +82,7 @@ export class Game extends Phaser.Scene {
     }
     this.game.events.emit('xp', xpState().lv, xpState().xp / xpNeed(xpState().lv));
   }
-  addGold(n: number) { this.goldF += n * [1, 1.3, 1.7, 1.7][this.lv.gold] * this.evGold * STAT.greed(lvl('greed')) * gearGold() * lvGold() * (1 + (curCostume()?.gold ?? 0)); const w = Math.floor(this.goldF); this.goldF -= w; this.gold += w; }
+  addGold(n: number) { this.goldF += n * [1, 1.3, 1.7, 1.7][this.lv.gold] * this.evGold * STAT.greed(lvl('greed')) * gearGold() * lvGold() * (1 + (curCostume()?.gold ?? 0)); const w = Math.floor(this.goldF); this.goldF -= w; this.gold += w; lifeAdd('gold', w); }
   get recoverMul() { return this.lv.guard >= 2 ? 1.5 : 1; }
   keys?: Record<string, Phaser.Input.Keyboard.Key>;
   // 시간
@@ -378,7 +379,7 @@ export class Game extends Phaser.Scene {
 
   impact(p: Pax, dir: number, power: number, sound = true) {
     if (p.chief < 0 && this.whirlPhase === 'none') this.special = Math.min(100, this.special + C.specialPerHit * this.specialMul);
-    if (p.chief < 0) { const jack = this.lv.gold >= 3 && Math.random() < 0.1; this.addGold(this.killGold() * (jack ? 10 : 1)); if (jack) { this.fx('star_06', p.x, p.y - 160 * p.base, { tint: 0xffd23a, from: 0.3, to: 1.4, dur: 420 }); sfx.coin(); } this.gainXp(1 + this.station * 0.2); track('kills'); }
+    if (p.chief < 0) { const jack = this.lv.gold >= 3 && Math.random() < 0.1; this.addGold(this.killGold() * (jack ? 10 : 1)); if (jack) { this.fx('star_06', p.x, p.y - 160 * p.base, { tint: 0xffd23a, from: 0.3, to: 1.4, dur: 420 }); sfx.coin(); } this.gainXp(1 + this.station * 0.2); track('kills'); lifeMob(+p.tk.slice(1) || 0); }
     // 맞는 순간: 하얗게 번쩍 + 찌그러짐 → 히트스톱 동안 유지 → 날아감
     p.state = 'hit'; p.pressing = false; p.t = 0;
     p.img.setTexture(`${p.tk}_hit`).setTintFill(0xffffff);
@@ -462,7 +463,7 @@ export class Game extends Phaser.Scene {
     else this.hurt(p, dir, dmg, crit ? 1.6 : 1, true, crit);
     if (this.lv.fist) this.chainPunch(p, dir);
     if (lvl('splash')) this.splash(p, dir);
-    if (crit) this.critFx(p, dir, big);
+    if (crit) { this.critFx(p, dir, big); lifeAdd('crits'); }
     if (crit && this.lv.crit >= 3) for (const q of this.pax) if (q !== p && q.state === 'walk' && Math.abs(q.x - p.x) < 230 && Math.abs(q.y - p.y) < 120) q.chief >= 0 ? this.bossHit(q, q.x >= p.x ? 1 : -1, dmg * 0.5, false) : this.hurt(q, q.x >= p.x ? 1 : -1, dmg * 0.5, 1, false);
     this.hitstop = Math.max(this.hitstop, C.hitstop + Math.min(0.04, this.combo * 0.002) + (crit ? 0.05 : 0));
     this.cameras.main.shake(90, 0.007);
@@ -531,7 +532,7 @@ export class Game extends Phaser.Scene {
   // 역 사이 돌발 상황: 다음 역에 도착해 문이 닫힐 때까지 이어진다
   startEvent(force?: string) {
     const ev = force ?? (Phaser.Utils.Array.GetRandom(['brake', 'blackout', 'rush', 'fever', 'heat']) as string);
-    this.event = ev;
+    this.event = ev; lifeAdd('events');
     const say = (t: string, sub: string, col: string) => this.game.events.emit('bigtext', t, sub, col);
     if (ev === 'brake') {
       say('급정거!', '승객들이 우르르 넘어집니다', '#ff7a2c');
@@ -578,7 +579,7 @@ export class Game extends Phaser.Scene {
 
   // 백팩 방패: 압박이 꽉 차도 한 번 버틴다
   useShield() {
-    this.shields--; this.squeeze = 45;
+    this.shields--; this.squeeze = 45; lifeAdd('shields');
     this.cameras.main.flash(200, 160, 200, 255); this.cameras.main.shake(300, 0.014); sfx.boom(); vibrate([60, 40, 120]);
     for (const p of this.pax) if (p.state === 'walk' && p.chief < 0 && Math.abs(p.x - this.heroX) < 360) { p.stun = 0.9; p.x += (p.x >= this.heroX ? 1 : -1) * 160; }
     this.game.events.emit('bigtext', '백팩 방패!', this.shields > 0 ? `남은 방패 ${this.shields}개` : '방패가 다 떨어졌어요', '#8fb4ff');
@@ -673,7 +674,7 @@ export class Game extends Phaser.Scene {
   startWhirl() {
     if (this.special < 100 || this.whirlPhase !== 'none' || this.over) return;
     unlockAudio();
-    this.special = 0; track('whirls');
+    this.special = 0; track('whirls'); lifeAdd('whirls');
     this.pressing = false; this.charge = 0; this.energy.stop(); this.chargeRing.setVisible(false);
     this.heroX = W / 2; this.hero.x = W / 2; this.heroY = FLOOR;
     this.whirlPhase = 'intro'; this.whirlT = 0.6; this.whirlPower = 0; this.whirlCaught = 0;
@@ -988,6 +989,7 @@ export class Game extends Phaser.Scene {
 
   bossKO(p: Pax, dir: number) {
     const cfg = C.chiefs[p.chief];
+    lifeBoss(p.chief);
     p.hp = 0;
     this.impact(p, dir, 2.2);
     p.pending = { vx: dir * 1900, vy: -1500, vrot: dir * 900 };
@@ -1157,7 +1159,7 @@ export class Game extends Phaser.Scene {
       if (this.phaseT <= 0 && !this.chiefAlive()) {
         if (this.phase === 'final') return this.finish('arrived');
         music.play('game');
-        this.station++; track('stations'); this.phase = 'ride'; this.phaseT = C.rideSeconds; this.spawnT = 1;
+        this.station++; track('stations'); lifeAdd('stations'); this.phase = 'ride'; this.phaseT = C.rideSeconds; this.spawnT = 1;
         this.drawWindows('ride');
         this.game.events.emit('station', this.stationInfo(false));
         this.clearEvent();
@@ -1354,6 +1356,7 @@ export class Game extends Phaser.Scene {
       this.hero.setTexture(hk('charge')).setTint(0xff8888);
     }
     if (reason === 'arrived') this.addGold(100);
+    lifeAdd('runs'); lifeMax('bestCombo', this.stats.maxCombo);
     save.gold += this.gold; persist(); // 경험치는 얻을 때마다 이미 반영됨
     const rec = this.mode === 'normal' ? addRecord(this.score, this.station) : undefined;
     this.game.events.emit('finish', reason);

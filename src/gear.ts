@@ -1,3 +1,4 @@
+import { lifeAdd } from './achieve';
 import { save, persist } from './meta';
 
 // 장비: 무기(공격력 %), 방어구(압박 저항), 장신구(크리 확률 + 골드)
@@ -115,7 +116,7 @@ export function merge(it: Item): Item | null {
   g.items = g.items.filter((x) => !use.includes(x));
   const up = it.rar < TOP ? { rar: it.rar + 1, star: 0 } : { rar: TOP, star: (it.star ?? 0) + 1 };
   const out: Item = { id: g.next++, slot: it.slot, kind: Math.min(4, up.rar), rar: up.rar, star: up.star || undefined, lv: Math.max(...use.map((x) => x.lv)) };
-  g.items.push(out);
+  g.items.push(out); lifeAdd('merges');
   if (wasEq || better(out, equipped(out.slot))) g.eq[out.slot] = out.id;
   persist();
   return out;

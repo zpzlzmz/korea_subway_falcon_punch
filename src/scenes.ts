@@ -4,6 +4,8 @@ import { W, H, addBg } from './bg';
 import { DISPLAY } from './game';
 import { unlockAudio, sfx, calm, toggleCalm } from './sfx';
 import { music } from './music';
+import { ACHS, achMul, achDone, achClaimed, achReady, claimAch, life, MOB_INFO, BOSS_INFO, codexSeen } from './achieve';
+import { C } from './config';
 import { RAR, SLOT_NAME, MAX_LV, BOX_COST, items, equipped, isEquipped, openBox, openBoxes, equip, sell, sellPrice, enhance, enhanceCost, enhanceRate, statText, itemName, rarName, rarColor, tier, mates, merge, mergeAll, type Item, type Slot } from './gear';
 import { UPS, UP_KEYS, cost, buy, save, bestPassed, hk, xpState, CHARS, buyChar, selectChar, PETS, ownsPet, curPet, petTap, dunLeft, useDun, DUN_PER_DAY, COSTUMES, ownsCostume, wearing, costumeTap, CHARS as CH2, kfmt, persist, daily, MISSIONS, ATTEND, attend, canAttend, missionGold, missionsReady, offlinePending, claimOffline, touchSeen, OFFLINE_CAP_MIN, type UpKey } from './meta';
 
@@ -97,9 +99,9 @@ export class Title extends Phaser.Scene {
     this.add.text(W / 2, 440, '2호선 순환, 몇 역까지 버틸 수 있을까', { fontFamily: BODY, fontSize: '28px', fontStyle: '900', color: '#ffffff', backgroundColor: '#101425d9', padding: { x: 22, y: 10 } }).setOrigin(0.5);
     button(this, W / 2, H - 210, '탭해서 탑승', () => this.scene.start('game', { mode: 'normal' }));
     // 아래 메뉴 4칸
-    ([['캐릭터', 'chars', 0x7a4fd6], ['장비', 'gear', 0xc2453c], ['강화', 'shop', 0x2f6fd6], ['던전', 'dungeon', 0x1d8f6a], ['미션', 'missions', 0xd68a1d]] as const).forEach(([label, key, col], i) => {
-      const bt = button(this, W / 2 + (i - 2) * 138, H - 82, label, () => this.scene.start(key), 200, col, false).setScale(0.62);
-      if (key === 'missions' && missionsReady()) {
+    ([['캐릭터', 'chars', 0x7a4fd6], ['장비', 'gear', 0xc2453c], ['강화', 'shop', 0x2f6fd6], ['던전', 'dungeon', 0x1d8f6a], ['미션', 'missions', 0xd68a1d], ['업적', 'codex', 0x8a5a2b]] as const).forEach(([label, key, col], i) => {
+      const bt = button(this, W / 2 + (i - 2.5) * 116, H - 82, label, () => this.scene.start(key), 200, col, false).setScale(0.55);
+      if ((key === 'missions' && missionsReady()) || (key === 'codex' && achReady())) {
         const dot = this.add.circle(bt.x + 54, bt.y - 30, 13, 0xff3b2f).setStrokeStyle(3, 0xffffff).setDepth(20);
         this.tweens.add({ targets: dot, scale: 1.3, yoyo: true, repeat: -1, duration: 400 });
       }
@@ -719,5 +721,131 @@ export class Missions extends Phaser.Scene {
       bx.on('pointerup', () => { if (!ok || claimed) { sfx.error(); return; } dy.claimed[i] = true; this.reward(gold, m.box); });
     });
     d.add(this.add.text(W / 2, my + 460, '미션과 출석은 매일 자정에 바뀝니다', { fontFamily: BODY, fontSize: '20px', fontStyle: '700', color: '#8a93a3' }).setOrigin(0.5));
+  }
+}
+
+// ── 업적 · 빌런 도감
+export class Codex extends Phaser.Scene {
+  constructor() { super('codex'); }
+  tab: 'ach' | 'mob' = 'ach';
+  list?: Phaser.GameObjects.Container;
+  scrollY = 0; maxScroll = 0; drag = 0; lastY = 0; top = 0;
+  create(d?: { tab?: 'ach' | 'mob' }) {
+    if (d?.tab) this.tab = d.tab;
+    music.play('menu');
+    baseCam(this);
+    addBg(this);
+    this.add.rectangle(W / 2, H / 2, W, H, 0x0d1020, 0.92);
+    this.top = Math.max(70, (H - 1280) / 2 + 40);
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { this.drag = 0; this.lastY = p.worldY; });
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
+      if (!p.isDown || !this.list) return;
+      const dy = p.worldY - this.lastY; this.lastY = p.worldY; this.drag += Math.abs(dy);
+      this.scrollY = Phaser.Math.Clamp(this.scrollY - dy, 0, this.maxScroll); this.list.y = -this.scrollY;
+    });
+    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
+      if (!this.list) return;
+      this.scrollY = Phaser.Math.Clamp(this.scrollY + dy, 0, this.maxScroll); this.list.y = -this.scrollY;
+    });
+    const back = this.add.text(W / 2, H - 40, '타이틀로', { fontFamily: BODY, fontSize: '28px', fontStyle: '700', color: '#aab2bf' }).setOrigin(0.5).setInteractive({ useHandCursor: true }).setDepth(30);
+    back.on('pointerup', () => this.scene.start('title'));
+    this.draw();
+  }
+  tapOk() { return this.drag < 14; }
+  draw() {
+    this.children.list.filter((o) => (o as any).__dyn).forEach((o) => o.destroy());
+    const dyn = <T extends Phaser.GameObjects.GameObject>(o: T) => { (o as any).__dyn = true; return o; };
+    const top = this.top;
+    dyn(this.add.text(W / 2, top, this.tab === 'ach' ? '업적' : '빌런 도감', { fontFamily: DISPLAY, fontSize: '62px', color: '#ffffff', stroke: '#1d1a24', strokeThickness: 10 }).setOrigin(0.5).setDepth(30));
+    const ready = achReady();
+    ([['ach', `업적 ${ACHS.filter(achClaimed).length}/${ACHS.length}`], ['mob', `도감 ${codexSeen()}/${MOB_INFO.length + BOSS_INFO.length}`]] as const).forEach(([k, label], i) => {
+      const x = W / 2 + (i - 0.5) * 300, y = top + 82, on = k === this.tab;
+      const r = dyn(this.add.rectangle(x, y, 280, 60, on ? 0xffd23a : 0x232838).setStrokeStyle(3, 0x0b0d1a).setDepth(30).setInteractive({ useHandCursor: true }));
+      dyn(this.add.text(x, y, label, { fontFamily: DISPLAY, fontSize: '28px', color: on ? '#1d1a24' : '#cfd5df' }).setOrigin(0.5).setDepth(31));
+      if (k === 'ach' && ready && !on) dyn(this.add.circle(x + 126, y - 26, 12, 0xff3b2f).setStrokeStyle(3, 0xffffff).setDepth(32));
+      r.on('pointerup', () => { if (!on) { sfx.select(); this.tab = k; this.scrollY = 0; this.draw(); } });
+    });
+    // 스크롤 영역
+    const y0 = top + 140, y1 = H - 86;
+    const mask = this.make.graphics({}).fillRect(0, y0, W, y1 - y0).createGeometryMask();
+    const list = (this.list = dyn(this.add.container(0, 0)));
+    list.setMask(mask);
+    let h = 0;
+    if (this.tab === 'ach') h = this.drawAch(list, y0);
+    else h = this.drawMob(list, y0);
+    this.maxScroll = Math.max(0, h - (y1 - y0) + 20);
+    this.scrollY = Math.min(this.scrollY, this.maxScroll); list.y = -this.scrollY;
+  }
+  drawAch(c: Phaser.GameObjects.Container, y0: number) {
+    const mul = achMul();
+    const order = [...ACHS].sort((a, b) => {
+      const s = (x: typeof a) => (achClaimed(x) ? 2 : achDone(x) ? 0 : 1);
+      return s(a) - s(b) || Math.min(1, b.cur() / b.need) - Math.min(1, a.cur() / a.need);
+    });
+    order.forEach((a, i) => {
+      const y = y0 + 60 + i * 116, cur = Math.min(a.cur(), a.need), done = cur >= a.need, got = achClaimed(a);
+      const g = this.add.graphics();
+      g.fillStyle(got ? 0x151824 : 0x1c2030, 1).fillRoundedRect(36, y - 50, W - 72, 104, 18);
+      g.lineStyle(3, done && !got ? 0xffd23a : 0x3a3f50, 1).strokeRoundedRect(36, y - 50, W - 72, 104, 18);
+      g.fillStyle(0x0b0d14, 1).fillRoundedRect(60, y + 20, 290, 14, 7);
+      g.fillStyle(done ? 0x2fb24a : 0xff7a2c, 1).fillRoundedRect(60, y + 20, Math.max(7, (290 * cur) / a.need), 14, 7);
+      c.add(g);
+      c.add(this.add.text(60, y - 36, a.name, { fontFamily: DISPLAY, fontSize: '28px', color: got ? '#7d8596' : '#ffffff' }));
+      c.add(this.add.text(60, y - 2, a.desc, { fontFamily: BODY, fontSize: '20px', fontStyle: '700', color: '#aab2bf' }));
+      c.add(this.add.text(360, y + 27, `${kfmt(cur)}/${kfmt(a.need)}`, { fontFamily: DISPLAY, fontSize: '18px', color: '#8a93a3' }).setOrigin(0, 0.5));
+      const gold = Math.round(a.gold * mul);
+      const bx = this.add.rectangle(W - 124, y, 148, 76, got ? 0x2a2f3d : done ? 0xf5c542 : 0x232838).setStrokeStyle(3, 0x1d1a24).setInteractive({ useHandCursor: true });
+      c.add(bx);
+      c.add(this.add.text(W - 124, y, got ? '받음' : `G ${kfmt(gold)}${a.box ? `\n+상자 ${a.box}` : ''}`, { fontFamily: DISPLAY, fontSize: '19px', color: done && !got ? '#1d1a24' : '#7d8596', align: 'center' }).setOrigin(0.5));
+      bx.on('pointerup', () => {
+        if (!this.tapOk()) return;
+        if (!claimAch(a)) { sfx.error(); return; }
+        save.gold += gold;
+        let best: Item | undefined;
+        for (let k = 0; k < a.box; k++) { const it = openBox(true); if (it && (!best || tier(it) > tier(best))) best = it; }
+        persist(); sfx.coin(); sfx.fanfare(); this.cameras.main.flash(140, 255, 220, 120);
+        const t = this.add.text(W / 2, H / 2, `${a.name}\nG ${kfmt(gold)}${best ? ` + ${rarName(best)}급 상자` : ''}`, { fontFamily: DISPLAY, fontSize: '40px', color: '#ffe08a', stroke: '#1d1a24', strokeThickness: 9, align: 'center' }).setOrigin(0.5).setDepth(60).setScale(0.4);
+        this.tweens.add({ targets: t, scale: 1, duration: 180, ease: 'Back.out' });
+        this.tweens.add({ targets: t, alpha: 0, y: t.y - 60, delay: 1000, duration: 300, onComplete: () => t.destroy() });
+        this.draw();
+      });
+    });
+    return order.length * 116 + 20;
+  }
+  drawMob(c: Phaser.GameObjects.Container, y0: number) {
+    const L = life();
+    const entries = [
+      ...MOB_INFO.map((m, i) => ({ key: `p${i}_walkA`, name: m.name, desc: m.desc, n: L.mob[i] ?? 0, boss: false })),
+      ...BOSS_INFO.map((desc, i) => ({ key: `b${i}_walkA`, name: C.chiefs[i].name, desc, n: L.boss[i] ?? 0, boss: true })),
+    ];
+    const cw = 206, ch = 270, gap = 16, cols = 3, x0 = W / 2 - (cols * cw + (cols - 1) * gap) / 2 + cw / 2;
+    let info: Phaser.GameObjects.Text | null = null;
+    entries.forEach((e, i) => {
+      const x = x0 + (i % cols) * (cw + gap), y = y0 + 20 + ch / 2 + Math.floor(i / cols) * (ch + gap);
+      const seen = e.n > 0;
+      const g = this.add.graphics();
+      g.fillStyle(e.boss ? 0x2a1c22 : 0x1c2030, 1).fillRoundedRect(x - cw / 2, y - ch / 2, cw, ch, 18);
+      g.lineStyle(3, e.boss ? 0xff6b5a : 0x3a3f50, 1).strokeRoundedRect(x - cw / 2, y - ch / 2, cw, ch, 18);
+      c.add(g);
+      if (this.textures.exists(e.key)) {
+        const im = this.add.image(x, y + 30, e.key).setOrigin(0.5, 1);
+        im.setScale(Math.min(170 / im.height, 150 / im.width));
+        if (!seen) im.setTintFill(0x0b0d14);
+        c.add(im);
+      }
+      c.add(this.add.text(x, y + 66, seen ? e.name : '???', { fontFamily: DISPLAY, fontSize: '21px', color: seen ? '#ffffff' : '#5d6576', align: 'center', wordWrap: { width: cw - 16, useAdvancedWrap: true } }).setOrigin(0.5));
+      c.add(this.add.text(x, y + 108, seen ? `${kfmt(e.n)}번 처치` : '아직 못 만남', { fontFamily: BODY, fontSize: '18px', fontStyle: '700', color: '#8a93a3' }).setOrigin(0.5));
+      if (e.boss) c.add(this.add.text(x - cw / 2 + 12, y - ch / 2 + 10, 'BOSS', { fontFamily: DISPLAY, fontSize: '18px', color: '#ff6b5a' }));
+      const z = this.add.zone(x, y, cw, ch).setInteractive({ useHandCursor: true });
+      c.add(z);
+      z.on('pointerup', () => {
+        if (!this.tapOk()) return;
+        sfx.click();
+        info?.destroy();
+        info = this.add.text(W / 2, H - 150, seen ? `${e.name}\n${e.desc}` : '쓰러뜨리면 정보가 열립니다', { fontFamily: BODY, fontSize: '24px', fontStyle: '700', color: '#ffffff', backgroundColor: '#232838', padding: { x: 20, y: 14 }, align: 'center', wordWrap: { width: W - 100, useAdvancedWrap: true } }).setOrigin(0.5).setDepth(40);
+        (info as any).__dyn = true;
+      });
+    });
+    return Math.ceil(entries.length / cols) * (ch + gap) + 40;
   }
 }
