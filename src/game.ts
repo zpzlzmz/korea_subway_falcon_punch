@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { RES, baseCam } from './res';
-import { C, stationAt, bossIndex, diffAt, LOOP_LEN, MOBS, mobPool, BOSS_ROT, LINE, setLine } from './config';
+import { C, stationAt, bossIndex, diffAt, LOOP_LEN, MOBS, mobPool, BOSS_ROT, LINE, setLine, crowdMul } from './config';
 import { W, H, FLOOR, WIN, addBg } from './bg';
 import { lifeAdd, lifeMax, lifeMob, lifeBoss, life } from './achieve';
 import { FAMS, INSTS, isInst, emptyLevels, type Card, type Levels } from './augment';
@@ -279,7 +279,7 @@ export class Game extends Phaser.Scene {
 
   stationInfo(open: boolean) {
     const st = stationAt(this.station);
-    return { index: this.station, name: st.name, boss: !!st.boss, open, final: false, lap: st.lap };
+    return { index: this.station, name: st.name, boss: !!st.boss, open, final: false, lap: st.lap, crowd: this.routeMode ? st.crowd : 0 };
   }
 
   emitHud() {
@@ -430,6 +430,8 @@ export class Game extends Phaser.Scene {
   // 돌진 펀치: 탭한 승객 앞까지 순간 돌진(잔상) → 때리고 → 잠시 뒤 가운데로 복귀
   dashTo(x: number, dir: number, y = this.heroY) {
     const from = this.heroX, fromY = this.heroY;
+    const cr = this.routeMode ? stationAt(this.station).crowd : 0;
+    if (cr >= 120) { const max = 300 * (130 / cr); x = from + Phaser.Math.Clamp(x - from, -max, max); y = fromY + Phaser.Math.Clamp(y - fromY, -max * 0.4, max * 0.4); }
     y = Phaser.Math.Clamp(y, Y0, Y1);
     const dist = Math.hypot(x - from, (y - fromY) * 1.6);
     if (dist > 30) {
@@ -1025,7 +1027,8 @@ export class Game extends Phaser.Scene {
     const st = stationAt(this.station);
     const prog = Math.min(1, this.station / 7);
     const r = st.boss ? C.bossBoard : C.normalBoard;
-    this.toBoard = Math.round(lerp(r[0], r[1], prog) * diffAt(this.station));
+    this.toBoard = Math.round(lerp(r[0], r[1], prog) * diffAt(this.station) * (this.routeMode ? Math.min(st.boss || this.station < 6 ? 1.35 : 9, crowdMul(st.crowd)) : 1)); // 보스역·초반은 완만하게
+    if (this.routeMode && st.crowd >= 120) this.time.delayedCall(700, () => !this.over && this.game.events.emit('bigtext', '지옥철!', `${st.name}역 출근길 혼잡도 ${st.crowd}%`, '#ff3b2f'));
     this.phase = 'doors';
     this.phaseT = (st.boss ? C.bossDoorSeconds : C.doorSeconds);
     this.spawnT = 0.25;
@@ -1150,7 +1153,7 @@ export class Game extends Phaser.Scene {
         // 무리 지어 탄다: 역이 갈수록 한 번에 여러 명
         const n = 1 + (Math.random() < Math.min(0.6, this.station * 0.06) ? 1 : 0) + (Math.random() < Math.min(0.3, this.station * 0.02) ? 1 : 0);
         for (let i = 0; i < n; i++) this.spawn(false);
-        this.spawnT = (C.rideSpawnGap * rand(0.7, 1.3) * n) / diffAt(this.station) / this.evSpawn / LINE.spawn;
+        this.spawnT = (C.rideSpawnGap * rand(0.7, 1.3) * n) / diffAt(this.station) / this.evSpawn / LINE.spawn / (this.routeMode ? Math.sqrt(crowdMul(stationAt(this.station).crowd)) : 1);
       }
       if (this.phaseT <= 0) this.openDoors();
     } else {
@@ -1237,7 +1240,7 @@ export class Game extends Phaser.Scene {
         else { p.x += p.vx * dt; p.pressing = false; }
         stop = Math.max(stop, Math.abs(p.x - cx) - half) + half * 1.15;
       });
-      if (queued) rate += C.squeezePerSec * (1 + C.squeezeQueueBonus * (queued - 1)) * this.squeezeMul * this.evSqueeze * (1 + this.station * 0.05); // 갈수록 미는 힘도 세짐
+      if (queued) rate += C.squeezePerSec * (1 + C.squeezeQueueBonus * (queued - 1)) * this.squeezeMul * this.evSqueeze * (this.routeMode && stationAt(this.station).crowd >= 120 ? 1.15 : 1) * (1 + this.station * 0.05); // 갈수록 미는 힘도 세짐
     });
     // 보스는 군중 뒤에 묻혀 화면 밖에 걸리지 않게
     for (const p of this.pax) if (p.chief >= 0 && p.state === 'walk' && p.t > 1.2) p.x = Phaser.Math.Clamp(p.x, 110, W - 110);

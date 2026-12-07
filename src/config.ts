@@ -1,4 +1,4 @@
-export type Station = { name: string; boss?: boolean; chief?: number; lap: number; n: number };
+export type Station = { name: string; boss?: boolean; chief?: number; lap: number; n: number; crowd: number };
 // 2호선 순환: 끝이 없다. 바퀴를 돌수록 승객이 빨라지고 많아지며 보스가 단단해진다
 // b: 보스역, k: 킥라니 출몰역
 type Stop = [string, ('b' | 'k')?];
@@ -20,11 +20,11 @@ const SB: Stop[] = [
   ['양재시민의숲'], ['양재', 'b'], ['강남'], ['신논현', 'k'], ['논현'], ['신사', 'b'],
 ];
 const L3: Stop[] = [
-  ['대화'], ['주엽'], ['백석', 'k'], ['삼송'], ['구파발'], ['불광', 'b'], ['녹번'], ['홍제', 'k'], ['독립문'], ['경복궁'], ['안국', 'b'],
+  ['대화'], ['주엽'], ['백석', 'k'], ['삼송'], ['구파발'], ['불광', 'b'], ['녹번'], ['홍제', 'k'], ['무악재'], ['독립문'], ['경복궁'], ['안국', 'b'],
   ['종로3가'], ['충무로', 'k'], ['약수'], ['옥수'], ['압구정', 'b'], ['신사'], ['고속터미널', 'k'], ['교대'], ['양재', 'b'], ['수서'], ['오금', 'b'],
 ];
 const L4: Stop[] = [
-  ['당고개'], ['노원', 'k'], ['창동'], ['수유', 'b'], ['미아사거리'], ['성신여대입구', 'k'], ['혜화'], ['동대문역사문화공원', 'b'], ['명동'],
+  ['당고개'], ['노원', 'k'], ['창동'], ['수유', 'b'], ['미아사거리'], ['성신여대입구', 'k'], ['한성대입구'], ['혜화'], ['동대문역사문화공원', 'b'], ['명동'],
   ['서울역', 'k'], ['숙대입구'], ['삼각지', 'b'], ['이촌'], ['동작', 'k'], ['사당', 'b'], ['과천'], ['인덕원', 'k'], ['금정', 'b'], ['오이도'],
 ];
 const L5: Stop[] = [
@@ -43,6 +43,23 @@ const AR: Stop[] = [
   ['서울역'], ['공덕', 'k'], ['홍대입구', 'b'], ['디지털미디어시티'], ['마곡나루', 'k'], ['김포공항', 'b'], ['계양'], ['검암', 'k'],
   ['청라국제도시', 'b'], ['영종'], ['운서', 'k'], ['공항화물청사'], ['인천공항1터미널', 'b'], ['인천공항2터미널', 'b'],
 ];
+// 출근길 혼잡도(%) — 실제 오전 출근 시간 자료 기준.
+// 2·3·4호선: 서울교통공사 2021 평일 오전 혼잡도(세계일보 2022.11), 9호선: 2023 1~9월 급행(SBS Biz).
+// 2호선 잠실·강남·홍대·신도림·구로디지털단지는 이용객 순위(한국경제 2026.3) 반영. 1·5·7호선·광역선은 공식 수치를 못 찾아 대표 혼잡역으로 추정.
+const CROWD: Record<string, Record<string, number>> = {
+  l2: { 방배: 149, 사당: 148, 서초: 139, 교대: 126, 잠실: 140, 강남: 135, 홍대입구: 135, 신도림: 140, 구로디지털단지: 130 },
+  l3: { 무악재: 141, 홍제: 139, 독립문: 138, 고속터미널: 128 },
+  l4: { 한성대입구: 151, 성신여대입구: 151, 혜화: 140, 사당: 130 },
+  l9: { 동작: 190, 노량진: 187, 고속터미널: 179, 신논현: 167, 여의도: 143 },
+  l1: { 신도림: 160, 구로: 150, 영등포: 145, 서울역: 135 },
+  l5: { 여의도: 140, 왕십리: 135, 광화문: 130 },
+  l7: { 군자: 140, 건대입구: 140, 고속터미널: 135, 가산디지털단지: 135 },
+  sb: { 강남: 150, 양재: 140, 판교: 135 },
+  gj: { 공덕: 130, 용산: 130, 왕십리: 135 },
+  ar: { 서울역: 130, 홍대입구: 135, 김포공항: 130 },
+};
+// 혼잡 역: 타는 사람 배수 (150% → 2배, 최대 2.6배)
+export const crowdMul = (pct: number) => (pct >= 120 ? Math.min(2.6, 1 + (pct - 100) / 50) : 1);
 // 노선: 2호선을 많이 갈수록 다른 노선이 열린다. 노선마다 규칙과 보상이 다르다
 export type LineId = 'l2' | 'l9' | 'l1' | 'sb' | 'l3' | 'l4' | 'l5' | 'l7' | 'gj' | 'ar';
 export type Line = { id: LineId; name: string; short: string; color: number; css: string; rule: string; unlock: number; stops: Stop[]; feature?: number[]; gold: number; hp: number; ride: number; spawn: number; event: number; bossHp: number; speed: number };
@@ -95,9 +112,9 @@ export function stationAt(n: number): Station {
   const [name, t] = LOOP[i];
   if (t === 'b') {
     const bi = lap * BOSSES_PER_LAP + LOOP.slice(0, i).filter((s) => s[1] === 'b').length;
-    return { name, boss: true, chief: BOSS_ROT[bi % BOSS_ROT.length], lap, n };
+    return { name, boss: true, chief: BOSS_ROT[bi % BOSS_ROT.length], lap, n, crowd: CROWD[LINE.id]?.[name] ?? 0 };
   }
-  return { name, chief: t === 'k' ? 2 : undefined, lap, n };
+  return { name, chief: t === 'k' ? 2 : undefined, lap, n, crowd: CROWD[LINE.id]?.[name] ?? 0 };
 }
 // 몇 번째 보스인지 (체력 증가용)
 export function bossIndex(n: number) {

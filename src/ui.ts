@@ -169,12 +169,12 @@ export class UI extends Phaser.Scene {
       const i = ws + j, s = stationAt(i);
       if (this.names[j].getData('n') !== i) {
         this.names[j].setData('n', i).setText(s.name.length > 4 ? s.name.slice(0, 3) + '..' : s.name);
-        d.setRadius(s.boss ? 11 : 8).setStrokeStyle(4, s.boss ? 0xff4d4d : LINE.color);
+        d.setRadius(s.boss ? 11 : 8).setStrokeStyle(4, s.boss ? 0xff4d4d : s.crowd >= 120 ? 0xff9a2c : LINE.color);
       }
       const done = i < h.station, cur = i === h.station;
       d.setFillStyle(done ? LINE.color : cur ? (s.boss ? 0xff4d4d : LINE.color) : 0xffffff);
       d.setScale(cur ? (h.riding ? 1.25 + 0.15 * Math.sin(this.time.now / 120) : 1.6) : 1);
-      this.names[j].setColor(cur ? '#ffffff' : s.boss ? '#ff8a8a' : done ? '#6f7887' : '#aab2bf').setFontSize(cur ? '20px' : '18px');
+      this.names[j].setColor(cur ? '#ffffff' : s.boss ? '#ff8a8a' : done ? '#6f7887' : s.crowd >= 120 ? '#ffb15a' : '#aab2bf').setFontSize(cur ? '20px' : '18px');
     });
   }
 
@@ -186,14 +186,15 @@ export class UI extends Phaser.Scene {
     }
   }
 
-  onStation(s: { name: string; boss: boolean; open: boolean; final: boolean }) {
+  onStation(s: { name: string; boss: boolean; open: boolean; final: boolean; crowd?: number }) {
     if (s.boss && s.open) return this.bossBanner(s.name);
     const c = this.add.container(W / 2, 380);
     const text = s.open ? `${s.name}역` : `이번 역은 ${s.name}`;
-    const sub = s.open ? '문이 열립니다' : s.boss ? '많은 승객이 탑승합니다' : s.final ? '내리실 역입니다' : '';
+    const hell = (s.crowd ?? 0) >= 120;
+    const sub = !s.open && hell ? `출근길 혼잡도 ${s.crowd}% · 승객이 쏟아집니다` : s.open ? '문이 열립니다' : s.boss ? '많은 승객이 탑승합니다' : s.final ? '내리실 역입니다' : '';
     c.add(this.add.rectangle(0, 0, 560, sub ? 132 : 96, 0xffffff, 0.96).setStrokeStyle(5, s.boss ? 0xff4d4d : LINE.color));
     c.add(this.add.text(0, sub ? -20 : 0, text, { fontFamily: DISPLAY, fontSize: '50px', color: '#1d1a24' }).setOrigin(0.5));
-    if (sub) c.add(this.add.text(0, 34, sub, { fontFamily: BODY, fontSize: '24px', fontStyle: '700', color: s.boss ? '#d6332c' : '#5b6470' }).setOrigin(0.5));
+    if (sub) c.add(this.add.text(0, 34, sub, { fontFamily: BODY, fontSize: '24px', fontStyle: '700', color: s.boss || hell ? '#d6332c' : '#5b6470' }).setOrigin(0.5));
     c.setAlpha(0).setY(340);
     this.tweens.add({ targets: c, alpha: 1, y: 380, duration: 200, ease: 'Back.out' });
     this.tweens.add({ targets: c, alpha: 0, y: 360, delay: s.open ? 900 : 1500, duration: 220, onComplete: () => c.destroy() });
